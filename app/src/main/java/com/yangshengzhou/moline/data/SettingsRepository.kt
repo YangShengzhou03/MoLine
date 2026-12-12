@@ -1,10 +1,23 @@
 package com.yangshengzhou.moline.data
 
 import android.content.Context
+import android.content.res.Resources
 import com.yangshengzhou.moline.engine.MeasureUnit
+import java.util.Locale
 
 /** 应用主题模式。 */
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** 应用语言模式：跟随系统 / 强制中文 / 强制英文。 */
+enum class LanguageMode { SYSTEM, CHINESE, ENGLISH }
+
+/** 语言对应的 Locale；跟随系统时取系统当前语言。 */
+val LanguageMode.locale: Locale
+    get() = when (this) {
+        LanguageMode.CHINESE -> Locale.SIMPLIFIED_CHINESE
+        LanguageMode.ENGLISH -> Locale.ENGLISH
+        LanguageMode.SYSTEM -> Resources.getSystem().configuration.locales[0]
+    }
 
 /** 设置持久化（ADR-015 / ADR-027）：测量、导出、外观、查看器、通用。 */
 class SettingsRepository(context: Context) {
@@ -29,6 +42,14 @@ class SettingsRepository(context: Context) {
             .getOrDefault(ThemeMode.SYSTEM)
         set(value) {
             prefs.edit().putString(KEY_THEME, value.name).apply()
+        }
+
+    /** 语言：跟随系统 / 中文 / English。切换后需重建 Activity 生效。 */
+    var language: LanguageMode
+        get() = runCatching { LanguageMode.valueOf(prefs.getString(KEY_LANGUAGE, null) ?: "") }
+            .getOrDefault(LanguageMode.SYSTEM)
+        set(value) {
+            prefs.edit().putString(KEY_LANGUAGE, value.name).apply()
         }
 
     /** 查看图纸时保持屏幕常亮。 */
@@ -167,6 +188,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_UNIT = "measure_unit"
         private const val KEY_FACTOR = "export_factor"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_LANGUAGE = "language_mode"
         private const val KEY_KEEP_ON = "keep_screen_on"
         private const val KEY_SHOW_GRID = "show_grid"
         private const val KEY_LINE_WIDTHS = "line_widths"

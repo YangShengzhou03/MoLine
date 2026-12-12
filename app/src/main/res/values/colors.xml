@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#1F2329</color>
-    <!-- 自适应图标背景：取自 Logo 主色，避免 launcher 遮罩透出白边 -->
-    <color name="ic_launcher_background">#151D2A</color>
+    <!-- 自适应图标背景：与启动页同色（墨黑），图标前景已去背，遮罩下不会透出白边/黑角 -->
+    <color name="ic_launcher_background">#1F2329</color>
 </resources>

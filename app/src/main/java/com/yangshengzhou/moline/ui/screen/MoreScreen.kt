@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yangshengzhou.moline.R
 import com.yangshengzhou.moline.data.FontStore
+import com.yangshengzhou.moline.data.LanguageMode
 import com.yangshengzhou.moline.data.ThemeMode
 import com.yangshengzhou.moline.engine.MeasureUnit
 import com.yangshengzhou.moline.ui.LeafGroupCard
@@ -65,6 +66,7 @@ fun MoreScreen(
     exportFactor: Int,
     themeMode: ThemeMode,
     keepScreenOn: Boolean,
+    languageMode: LanguageMode,
     thumbCacheSize: Long?,
     showGrid: Boolean,
     lineWidths: Boolean,
@@ -76,6 +78,7 @@ fun MoreScreen(
     onUnitChange: (MeasureUnit) -> Unit,
     onFactorChange: (Int) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (LanguageMode) -> Unit,
     onShowGridChange: (Boolean) -> Unit,
     onLineWidthsChange: (Boolean) -> Unit,
     onTextScaleChange: (Int) -> Unit,
@@ -102,6 +105,7 @@ fun MoreScreen(
             exportFactor = exportFactor,
             themeMode = themeMode,
             keepScreenOn = keepScreenOn,
+            languageMode = languageMode,
             thumbCacheSize = thumbCacheSize,
             showGrid = showGrid,
             lineWidths = lineWidths,
@@ -113,6 +117,7 @@ fun MoreScreen(
             onUnitChange = onUnitChange,
             onFactorChange = onFactorChange,
             onThemeChange = onThemeChange,
+            onLanguageChange = onLanguageChange,
             onShowGridChange = onShowGridChange,
             onLineWidthsChange = onLineWidthsChange,
             onTextScaleChange = onTextScaleChange,

@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.yangshengzhou.moline.R
 
 /**
- * 启动页（ADR-025）：墨黑整屏（#1F2329）+ 白色圆角底 Logo + 应用名 + 标语 + 版权。
+ * 启动页（ADR-025）：墨黑整屏（#1F2329）+ 蓝图 M 图标 + 应用名 + 标语 + 版权。
  *
  * 图标严格居中于屏幕中心，应用名 / 标语 / 版权在图标下方渐现，
  * 观感为「一个连续的开屏」而非两段启动页。
@@ -51,22 +49,14 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(colorResource(R.color.splash_bg)),
     ) {
-        // 白色圆角底 + 蓝图 M 应用图标：严格居中，与图标本身的圆角矩形呼应
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White.copy(alpha = 0.92f),
+        // 蓝图 M 应用图标：前景图已去背，直接落在墨黑品牌底上，严格居中
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_foreground),
+            contentDescription = null,
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(120.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(R.mipmap.ic_launcher_foreground),
-                    contentDescription = null,
-                    modifier = Modifier.size(72.dp),
-                )
-            }
-        }
+                .size(144.dp),
+        )
         // 应用名与标语：图标正下方渐现（图标中心 = 屏幕中心；
         // 文字块整体仍居中对齐后用 offset 下移，使其顶缘落在图标底缘之下）
         AnimatedVisibility(

@@ -1,12 +1,14 @@
 package com.yangshengzhou.moline.ui.screen
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -38,10 +41,14 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -57,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.yangshengzhou.moline.BuildConfig
 import com.yangshengzhou.moline.R
 import com.yangshengzhou.moline.data.FontStore
+import com.yangshengzhou.moline.data.LanguageMode
 import com.yangshengzhou.moline.data.ThemeMode
 import com.yangshengzhou.moline.engine.MeasureUnit
 import com.yangshengzhou.moline.ui.LeafRowDivider
@@ -94,6 +103,7 @@ fun SettingsScreen(
     exportFactor: Int,
     themeMode: ThemeMode,
     keepScreenOn: Boolean,
+    languageMode: LanguageMode,
     thumbCacheSize: Long?,
     showGrid: Boolean,
     lineWidths: Boolean,
@@ -105,6 +115,7 @@ fun SettingsScreen(
     onUnitChange: (MeasureUnit) -> Unit,
     onFactorChange: (Int) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (LanguageMode) -> Unit,
     onShowGridChange: (Boolean) -> Unit,
     onLineWidthsChange: (Boolean) -> Unit,
     onTextScaleChange: (Int) -> Unit,
@@ -169,7 +180,9 @@ fun SettingsScreen(
                 )
                 SettingsSection.GENERAL -> GeneralPane(
                     keepScreenOn = keepScreenOn,
+                    languageMode = languageMode,
                     onKeepScreenOnChange = onKeepScreenOnChange,
+                    onLanguageChange = onLanguageChange,
                 )
                 SettingsSection.DATA -> DataPane(
                     thumbCacheSize = thumbCacheSize,
@@ -188,6 +201,7 @@ fun SettingsScreen(
                     showGrid = showGrid,
                     keepScreenOn = keepScreenOn,
                     thumbCacheSize = thumbCacheSize,
+                    languageMode = languageMode,
                     onOpenSection = { section = it },
                 )
             }
@@ -205,6 +219,7 @@ private fun SettingsHome(
     measureDecimals: Int,
     showGrid: Boolean,
     keepScreenOn: Boolean,
+    languageMode: LanguageMode,
     thumbCacheSize: Long?,
     onOpenSection: (SettingsSection) -> Unit,
 ) {
@@ -212,9 +227,8 @@ private fun SettingsHome(
         stringResource(if (showGrid) R.string.settings_grid_on else R.string.settings_grid_off)
     val measureSummary = stringResource(measureUnit.labelRes()) + " · " + factorLabel(exportFactor) + " · " +
         decimalsLabel(measureDecimals)
-    val generalSummary = stringResource(
-        if (keepScreenOn) R.string.settings_on else R.string.settings_off,
-    )
+    val generalSummary = stringResource(languageMode.labelRes()) + " · " +
+        stringResource(if (keepScreenOn) R.string.settings_on else R.string.settings_off)
     val dataSummary = thumbCacheSize?.let { formatSize(it) }
         ?: stringResource(R.string.settings_cache_calculating)
 
@@ -631,11 +645,34 @@ private fun MeasurePane(
 @Composable
 private fun GeneralPane(
     keepScreenOn: Boolean,
+    languageMode: LanguageMode,
     onKeepScreenOnChange: (Boolean) -> Unit,
+    onLanguageChange: (LanguageMode) -> Unit,
 ) {
     PaneColumn {
         // 无组标题：顶栏已是「通用」，卡内直接排布避免重复
         SettingCard(title = null) {
+            Text(
+                text = stringResource(R.string.settings_language),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.settings_language_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            SegmentedRow(
+                options = listOf(
+                    stringResource(R.string.settings_language_system) to LanguageMode.SYSTEM,
+                    stringResource(R.string.settings_language_zh) to LanguageMode.CHINESE,
+                    stringResource(R.string.settings_language_en) to LanguageMode.ENGLISH,
+                ),
+                selected = languageMode,
+                onSelect = onLanguageChange,
+            )
+            Spacer(Modifier.height(16.dp))
             SwitchRow(
                 title = stringResource(R.string.settings_keep_screen_on),
                 subtitle = stringResource(R.string.settings_keep_screen_on_hint),
@@ -739,6 +776,48 @@ private fun AboutPane() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
             )
+        }
+        Spacer(Modifier.height(12.dp))
+        // 开源仓库：点击跳转 GitHub（与「反馈」页同一地址）
+        SettingGroupCard {
+            val context = LocalContext.current
+            val repoUrl = stringResource(R.string.about_repo_url)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clickable {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
+                        } catch (e: ActivityNotFoundException) {
+                            Toast.makeText(context, R.string.about_repo_open_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Code,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = repoUrl,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         SettingGroupCard {
@@ -862,51 +941,38 @@ private fun SettingCard(title: String?, content: @Composable () -> Unit) {
 }
 
 /**
- * 分段选择：单层行控件，选中项品牌蓝白字 8dp 圆角，未选中透明灰字。
- * 相比旧的「灰底槽内再套色块」减少两层容器堆叠（ADR-023）。
+ * 分段选择：直接使用 Material3 的 SegmentedButton 组件，
+ * 颜色沿用品牌主题（选中 = primary 底 + onPrimary 字），不再手搓 Surface 分段块。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> SegmentedRow(
     options: List<Pair<String, T>>,
     selected: T,
     onSelect: (T) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { (label, value) ->
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (label, value) ->
             val active = selected == value
-            val background by animateColorAsState(
-                targetValue = if (active) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                label = "segmentBg",
-            )
-            Surface(
-                shape = LeafRadius.Control,
-                color = background,
+            SegmentedButton(
+                selected = active,
                 onClick = { onSelect(value) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp, horizontal = 4.dp),
-                    maxLines = 1,
-                )
-            }
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = MaterialTheme.colorScheme.primary,
+                    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                label = {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+            )
         }
     }
 }
@@ -979,6 +1045,13 @@ private fun ThemeMode.labelRes(): Int = when (this) {
     ThemeMode.SYSTEM -> R.string.settings_theme_system
     ThemeMode.LIGHT -> R.string.settings_theme_light
     ThemeMode.DARK -> R.string.settings_theme_dark
+}
+
+@Composable
+private fun LanguageMode.labelRes(): Int = when (this) {
+    LanguageMode.SYSTEM -> R.string.settings_language_system
+    LanguageMode.CHINESE -> R.string.settings_language_zh
+    LanguageMode.ENGLISH -> R.string.settings_language_en
 }
 
 @Composable

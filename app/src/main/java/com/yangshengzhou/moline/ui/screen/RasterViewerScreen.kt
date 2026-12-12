@@ -78,11 +78,16 @@ fun RasterViewerScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
+        // 顶栏与其他页统一（flat 灰底融合画布），返回钮带无障碍描述
         LeafTopBar(
             title = name,
+            flat = true,
             navigation = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                    )
                 }
             },
         )

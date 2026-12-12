@@ -1,6 +1,5 @@
 package com.yangshengzhou.moline.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,7 +35,6 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -47,63 +42,17 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // 折角图纸线稿：外框 + 右上折角 + 两条示意线，图标落在纸面中央
+        // 空态图标：直接使用 Material 图标（折角图纸），尺寸放大作为主视觉，
+        // 不再用 Canvas 手搓线稿（图标一律取自 material-icons 组件库）。
         Box(
             modifier = Modifier.size(104.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(96.dp)) {
-                val w = size.width
-                val h = size.height
-                val fold = 18.dp.toPx()
-                val stroke = 1.5.dp.toPx()
-                val radius = 8.dp.toPx()
-                // 纸面轮廓（右上留折角）
-                val outline = Path().apply {
-                    moveTo(0f, radius)
-                    quadraticTo(0f, 0f, radius, 0f)
-                    lineTo(w - fold, 0f)
-                    lineTo(w, fold)
-                    lineTo(w, h - radius)
-                    quadraticTo(w, h, w - radius, h)
-                    lineTo(radius, h)
-                    quadraticTo(0f, h, 0f, h - radius)
-                    close()
-                }
-                drawPath(outline, lineColor.copy(alpha = 0.55f), style = Stroke(stroke))
-                // 折角折线
-                drawLine(
-                    color = lineColor.copy(alpha = 0.55f),
-                    start = Offset(w - fold, 0f),
-                    end = Offset(w - fold, fold),
-                    strokeWidth = stroke,
-                )
-                drawLine(
-                    color = lineColor.copy(alpha = 0.55f),
-                    start = Offset(w - fold, fold),
-                    end = Offset(w, fold),
-                    strokeWidth = stroke,
-                )
-                // 纸面示意横线（左上两道短横，像图纸标注）
-                val lineAlpha = 0.28f
-                drawLine(
-                    color = lineColor.copy(alpha = lineAlpha),
-                    start = Offset(w * 0.12f, h * 0.24f),
-                    end = Offset(w * 0.46f, h * 0.24f),
-                    strokeWidth = stroke,
-                )
-                drawLine(
-                    color = lineColor.copy(alpha = lineAlpha),
-                    start = Offset(w * 0.12f, h * 0.32f),
-                    end = Offset(w * 0.36f, h * 0.32f),
-                    strokeWidth = stroke,
-                )
-            }
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(34.dp),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                modifier = Modifier.size(64.dp),
             )
         }
         Spacer(Modifier.height(18.dp))

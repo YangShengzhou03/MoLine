@@ -22,7 +22,7 @@ bool g_open = false;
 } // namespace
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_moline_leafcad_dwg_jni_DwgBridge_nativeConvert(
+Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
     JNIEnv* env, jobject /*thiz*/, jstring jDwgPath, jstring jOutPath) {
   if (g_open) {
     dwg_free(&g_dwg);
@@ -110,7 +110,7 @@ Java_com_moline_leafcad_dwg_jni_DwgBridge_nativeConvert(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_moline_leafcad_dwg_jni_DwgBridge_nativeClose(JNIEnv* /*env*/,
+Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeClose(JNIEnv* /*env*/,
                                                        jobject /*thiz*/) {
   if (g_open) {
     dwg_free(&g_dwg);

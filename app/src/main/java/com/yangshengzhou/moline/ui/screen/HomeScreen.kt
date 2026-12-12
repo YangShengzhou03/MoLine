@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -68,7 +69,7 @@ import com.yangshengzhou.moline.ui.theme.LeafSpacing
  * 首页 = 图纸库（主流瀑布流风格）：
  * 品牌标题 + 搜索入口一行，居中双页签（最近 / 收藏，选中带品牌蓝指示条），
  * 胶囊格式筛选条，双列白卡文件卡片置于灰底画布之上。
- * 长按卡片直接进入多选模式，底部操作栏（删除 / 分享 / 转PDF）占据原导航栏位置；
+ * 长按卡片直接进入多选模式，底部操作栏（收藏 / 分享 / 转PDF / 删除）占据原导航栏位置；
  * 点击搜索进入独立搜索页；打开图纸进入全屏查看页（底栏隐藏）。
  */
 @Composable
@@ -83,6 +84,7 @@ fun HomeScreen(
     onBatchShare: (List<DrawingRecord>) -> Unit = {},
     onBatchRemove: (List<DrawingRecord>) -> Unit = {},
     onBatchExportPdf: (List<DrawingRecord>) -> Unit = {},
+    onBatchFavorite: (List<DrawingRecord>) -> Unit = {},
     /** 多选模式进入/退出回调：宿主据此隐藏底部导航栏。 */
     onSelectionModeChange: (Boolean) -> Unit = {},
 ) {
@@ -279,9 +281,12 @@ fun HomeScreen(
                 if (selectionMode) {
                     SelectionActionBar(
                         enabled = selected.isNotEmpty(),
-                        onRemove = { showBatchRemove = true },
+                        // 已收藏的项再「收藏」无意义，全部已收藏时禁用该项
+                        favoriteEnabled = selectedRecords.any { !it.favorite },
+                        onFavorite = { onBatchFavorite(selectedRecords) },
                         onShare = { onBatchShare(selectedRecords) },
                         onExportPdf = { onBatchExportPdf(selectedRecords) },
+                        onRemove = { showBatchRemove = true },
                     )
                 }
             }
@@ -310,13 +315,19 @@ fun HomeScreen(
     }
 }
 
-/** 多选操作栏：占据底部导航栏位置（宿主已隐藏导航），删除 / 分享 / 转PDF。 */
+/**
+ * 多选操作栏：占据底部导航栏位置（宿主已隐藏导航）。
+ * 顺序按「先轻后重」：收藏（无损）→ 分享 → 转 PDF（导出）→ 删除（破坏性操作放最右，
+ * 远离拇指常用区，且需二次确认）。四项等宽，图标 + 短标签。
+ */
 @Composable
 private fun SelectionActionBar(
     enabled: Boolean,
-    onRemove: () -> Unit,
+    favoriteEnabled: Boolean,
+    onFavorite: () -> Unit,
     onShare: () -> Unit,
     onExportPdf: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
@@ -324,9 +335,10 @@ private fun SelectionActionBar(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            SelectionAction(Icons.Rounded.DeleteOutline, R.string.batch_remove, enabled, Modifier.weight(1f), onRemove)
+            SelectionAction(Icons.Rounded.Star, R.string.batch_favorite, favoriteEnabled, Modifier.weight(1f), onFavorite)
             SelectionAction(Icons.Rounded.Share, R.string.batch_share, enabled, Modifier.weight(1f), onShare)
             SelectionAction(Icons.Rounded.PictureAsPdf, R.string.batch_export_pdf, enabled, Modifier.weight(1f), onExportPdf)
+            SelectionAction(Icons.Rounded.DeleteOutline, R.string.batch_remove, enabled, Modifier.weight(1f), onRemove)
         }
     }
 }

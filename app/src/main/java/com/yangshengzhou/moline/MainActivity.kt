@@ -71,8 +71,10 @@ import com.yangshengzhou.moline.data.DrawingRecord
 import com.yangshengzhou.moline.data.DrawingRepository
 import com.yangshengzhou.moline.data.FileSupport
 import com.yangshengzhou.moline.data.FontStore
+import com.yangshengzhou.moline.data.LanguageMode
 import com.yangshengzhou.moline.data.SettingsRepository
 import com.yangshengzhou.moline.data.ThemeMode
+import com.yangshengzhou.moline.data.locale
 import com.yangshengzhou.moline.data.Thumbnails
 import com.yangshengzhou.moline.engine.PdfExporter
 import com.yangshengzhou.moline.parser.ParseSupport
@@ -106,11 +108,12 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     /**
-     * 强制简体中文：无论系统语言，应用内始终使用 values/ 下的中文资源。
-     * 用 zh-CN 包装 base context 的 Configuration，并同步默认 Locale（影响数字/日期格式化）。
+     * 应用内语言（ADR-004）：默认跟随系统；用户在设置里选中文 / English 后按所选语言
+     * 包装 Context，文案立即切换，无需系统级权限、无需联网。
+     * attachBaseContext 在 Activity 创建与 recreate 时都会调用，切换语言即重建即可生效。
      */
     override fun attachBaseContext(newBase: Context) {
-        val locale = Locale.SIMPLIFIED_CHINESE
+        val locale = SettingsRepository(newBase).language.locale
         Locale.setDefault(locale)
         val config = Configuration(newBase.resources.configuration)
         config.setLocale(locale)
@@ -135,6 +138,8 @@ class MainActivity : ComponentActivity() {
             val settings = remember { SettingsRepository(this) }
             // 主题模式（ADR-027）：跟随系统 / 强制浅色 / 强制深色
             var themeMode by remember { mutableStateOf(settings.themeMode) }
+            // 语言（ADR-004）：跟随系统 / 中文 / English；切换后重建 Activity 使文案立即生效
+            var languageMode by remember { mutableStateOf(settings.language) }
             var keepScreenOn by remember { mutableStateOf(settings.keepScreenOn) }
             // 查看图纸时屏幕常亮（设置项实时生效）
             LaunchedEffect(keepScreenOn) {
@@ -157,9 +162,15 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         themeMode = themeMode,
                         keepScreenOn = keepScreenOn,
+                        languageMode = languageMode,
                         onThemeChanged = {
                             themeMode = it
                             settings.themeMode = it
+                        },
+                        onLanguageChanged = {
+                            languageMode = it
+                            settings.language = it
+                            recreate()
                         },
                         onKeepScreenOnChanged = {
                             keepScreenOn = it
@@ -285,7 +296,9 @@ private fun LeafApp(
     settings: SettingsRepository,
     themeMode: ThemeMode,
     keepScreenOn: Boolean,
+    languageMode: LanguageMode,
     onThemeChanged: (ThemeMode) -> Unit,
+    onLanguageChanged: (LanguageMode) -> Unit,
     onKeepScreenOnChanged: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -949,6 +962,11 @@ private fun LeafApp(
                         onOpenSearch = { page = LeafPage.SEARCH },
                         onOpenRecord = { loadDocument(Uri.parse(it.uri)) },
                         onBatchShare = { batch -> shareRecords(context, batch) },
+                        onBatchFavorite = { batch ->
+                            batch.forEach { repo.setFavorite(it.uri, true) }
+                            records = repo.all()
+                            Toast.makeText(context, R.string.batch_favorited, Toast.LENGTH_SHORT).show()
+                        },
                         onBatchRemove = { batch ->
                             batch.forEach {
                                 repo.remove(it.uri)
@@ -985,6 +1003,7 @@ private fun LeafApp(
                         exportFactor = exportFactor,
                         themeMode = themeMode,
                         keepScreenOn = keepScreenOn,
+                        languageMode = languageMode,
                         thumbCacheSize = thumbCacheSize,
                         showGrid = showGrid,
                         lineWidths = lineWidths,
@@ -1002,6 +1021,7 @@ private fun LeafApp(
                             settings.exportFactor = it
                         },
                         onThemeChange = onThemeChanged,
+                        onLanguageChange = onLanguageChanged,
                         onShowGridChange = {
                             showGrid = it
                             settings.showGrid = it

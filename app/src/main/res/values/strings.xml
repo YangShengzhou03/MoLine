@@ -107,6 +107,11 @@
     <string name="settings_title">设置</string>
     <string name="settings_group_appearance">外观</string>
     <string name="settings_group_general">通用</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_language_hint">切换后立即重启应用界面</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh">中文</string>
+    <string name="settings_language_en">English</string>
     <string name="settings_group_data">数据</string>
     <string name="settings_measure_unit">测量单位</string>
     <string name="settings_export_factor">导出默认倍率</string>
@@ -146,6 +151,9 @@
     <string name="value_craft_title">克制专注</string>
     <string name="value_craft_desc">专注看图与测量，把细节做透</string>
     <string name="about_copyright">Copyright © 2026 Yangshengzhou\nAll rights reserved.</string>
+    <string name="about_repo_title">开源仓库</string>
+    <string name="about_repo_url">https://github.com/YangShengzhou03/MoLine</string>
+    <string name="about_repo_open_failed">无法打开链接</string>
     <string name="settings_privacy">隐私政策</string>
     <string name="settings_license">许可协议</string>
     <string name="settings_opensource">开源软件声明</string>
@@ -316,9 +324,11 @@
 
     <string name="select_all">全选</string>
     <string name="selected_count">已选 %1$d 项</string>
+    <string name="batch_favorite">收藏</string>
     <string name="batch_remove">删除</string>
     <string name="batch_share">分享</string>
     <string name="batch_export_pdf">转PDF</string>
+    <string name="batch_favorited">已加入收藏</string>
     <string name="batch_remove_confirm">删除 %1$d 项记录？</string>
     <string name="batch_remove_ok">删除</string>
     <string name="records_removed">已删除所选记录</string>
