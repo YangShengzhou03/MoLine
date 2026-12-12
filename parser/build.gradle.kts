@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.moline.leafcad.parser"
+    namespace = "com.yangshengzhou.moline.parser"
     compileSdk = 36
 
     defaultConfig {

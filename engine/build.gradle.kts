@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.moline.leafcad.engine"
+    namespace = "com.yangshengzhou.moline.engine"
     compileSdk = 36
 
     defaultConfig { minSdk = 26 }

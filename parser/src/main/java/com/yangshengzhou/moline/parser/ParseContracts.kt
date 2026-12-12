@@ -1,0 +1,19 @@
+package com.yangshengzhou.moline.parser
+
+/** 主进程与 :parser 进程之间的 Messenger 协议常量。 */
+object ParseContracts {
+    const val MSG_PARSE = 1
+    const val MSG_RESULT = 2
+
+    const val EXTRA_SOURCE = "source"
+    const val EXTRA_OK = "ok"
+    const val EXTRA_PATH = "path"
+    const val EXTRA_ERROR = "error"
+
+    /** 回传解析元信息：图纸格式（DWG/DXF）与总解析耗时，用于"文件信息"展示。 */
+    const val EXTRA_FORMAT = "format"
+    const val EXTRA_DURATION_MS = "duration_ms"
+
+    /** 解析超时：超时按"无法打开"降级（ADR-005）。大型 DWG 解析耗时可达数十秒，放宽到 2 分钟。 */
+    const val TIMEOUT_MS = 120_000L
+}

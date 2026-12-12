@@ -14,11 +14,11 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    namespace = "com.moline.leafcad"
+    namespace = "com.yangshengzhou.moline"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.moline.leafcad"
+        applicationId = "com.yangshengzhou.moline"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

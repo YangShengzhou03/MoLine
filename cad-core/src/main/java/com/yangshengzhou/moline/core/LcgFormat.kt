@@ -1,0 +1,293 @@
+package com.yangshengzhou.moline.core
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * lcg 二进制图纸格式（v2）。自描述，字段顺序即版本契约：
+ * - v1：几何 + 文字 + 包围盒 + 统计
+ * - v2：在 v1 基础上追加 图层表 / 块定义表 / INSERT 记录
+ * - v3：文字实体追加 layerIndex（块展开文字无对应几何实体）
+ * - v4：INSERT 记录追加 MINSERT 行列数与行列间距
+ * - v5：追加可选的官方范围 extBounds（DXF $EXTMIN/$EXTMAX，仅有效性边界）
+ * - v6：追加线型表 + 实体线型序号（含块几何），文字追加倾斜与字族提示
+ * - v7：追加布局（PaperSpace）表：每布局 = 名称 + 几何 + INSERT + 包围盒
+ *
+ * 用于 parser 进程隔离时跨进程回传（ADR-005），也可作静态模型容器。
+ */
+object LcgFormat {
+    private const val MAGIC = 0x3247434C // "LCG2"
+    private const val VERSION = 7
+
+    fun write(file: File, model: DrawingModel) {
+        file.outputStream().use { write(it, model) }
+    }
+
+    fun read(file: File): DrawingModel? = try {
+        file.inputStream().use { read(it) }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun write(output: OutputStream, model: DrawingModel) {
+        val b = DataOutputStream(output)
+        b.writeInt(MAGIC)
+        b.writeInt(VERSION)
+        b.writeInt(model.geometry.entityCount)
+        b.writeInt(model.geometry.vertices.size)
+        b.writeInt(model.geometry.textEntities.size)
+        b.writeInt(model.skippedCount)
+        b.writeInt(model.layers.size)
+        b.writeInt(model.blocks.size)
+        b.writeInt(model.inserts.size)
+        b.writeInt(model.linetypes.size)
+        for (p in model.linetypes) {
+            b.writeInt(p.size)
+            for (v in p) b.writeFloat(v)
+        }
+
+        writeGeometry(b, model.geometry)
+        b.writeFloat(model.bounds.minX)
+        b.writeFloat(model.bounds.minY)
+        b.writeFloat(model.bounds.maxX)
+        b.writeFloat(model.bounds.maxY)
+        val ext = model.extBounds
+        b.writeBoolean(ext != null)
+        if (ext != null) {
+            b.writeFloat(ext.minX)
+            b.writeFloat(ext.minY)
+            b.writeFloat(ext.maxX)
+            b.writeFloat(ext.maxY)
+        }
+
+        for (l in model.layers) {
+            writeString(b, l.name)
+            b.writeInt(l.colorIndex)
+            b.writeBoolean(l.isFrozen)
+        }
+        for (blk in model.blocks.values) {
+            writeString(b, blk.name)
+            b.writeFloat(blk.baseX)
+            b.writeFloat(blk.baseY)
+            b.writeInt(blk.model.entityCount)
+            b.writeInt(blk.model.vertices.size)
+            b.writeInt(blk.model.textEntities.size)
+            writeGeometry(b, blk.model)
+        }
+        for (i in model.inserts) {
+            b.writeInt(i.entityIndex)
+            writeString(b, i.blockName)
+            b.writeFloat(i.x)
+            b.writeFloat(i.y)
+            b.writeFloat(i.scaleX)
+            b.writeFloat(i.scaleY)
+            b.writeFloat(i.rotation)
+            b.writeInt(i.rows)
+            b.writeInt(i.cols)
+            b.writeFloat(i.rowSpacing)
+            b.writeFloat(i.colSpacing)
+        }
+        b.writeInt(model.layouts.size)
+        for (layout in model.layouts) {
+            writeString(b, layout.name)
+            b.writeInt(layout.geometry.entityCount)
+            b.writeInt(layout.geometry.vertices.size)
+            b.writeInt(layout.geometry.textEntities.size)
+            writeGeometry(b, layout.geometry)
+            b.writeInt(layout.inserts.size)
+            for (i in layout.inserts) {
+                b.writeInt(i.entityIndex)
+                writeString(b, i.blockName)
+                b.writeFloat(i.x)
+                b.writeFloat(i.y)
+                b.writeFloat(i.scaleX)
+                b.writeFloat(i.scaleY)
+                b.writeFloat(i.rotation)
+                b.writeInt(i.rows)
+                b.writeInt(i.cols)
+                b.writeFloat(i.rowSpacing)
+                b.writeFloat(i.colSpacing)
+            }
+            b.writeFloat(layout.bounds.minX)
+            b.writeFloat(layout.bounds.minY)
+            b.writeFloat(layout.bounds.maxX)
+            b.writeFloat(layout.bounds.maxY)
+        }
+        b.flush()
+    }
+
+    private fun read(input: InputStream): DrawingModel {
+        val b = DataInputStream(input)
+        require(b.readInt() == MAGIC) { "not an lcg file" }
+        require(b.readInt() == VERSION) { "unsupported lcg version" }
+        val entityCount = b.readInt()
+        val vertexCount = b.readInt()
+        val textCount = b.readInt()
+        val skippedCount = b.readInt()
+        val layerCount = b.readInt()
+        val blockCount = b.readInt()
+        val insertCount = b.readInt()
+        val linetypeCount = b.readInt()
+        val linetypes = ArrayList<FloatArray>(linetypeCount)
+        repeat(linetypeCount) {
+            val n = b.readInt()
+            linetypes.add(FloatArray(n) { b.readFloat() })
+        }
+
+        val g = readGeometry(b, entityCount, vertexCount, textCount)
+        val bounds = BoundingBox(b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat())
+        val extBounds = if (b.readBoolean()) {
+            BoundingBox(b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat())
+        } else {
+            null
+        }
+
+        val layers = ArrayList<Layer>(layerCount)
+        repeat(layerCount) {
+            layers.add(Layer(it, readString(b), b.readInt(), b.readBoolean()))
+        }
+        val blocks = LinkedHashMap<String, BlockDefinition>(blockCount)
+        repeat(blockCount) {
+            val name = readString(b)
+            val baseX = b.readFloat()
+            val baseY = b.readFloat()
+            blocks[name] = BlockDefinition(name, baseX, baseY, readGeometry(b, b.readInt(), b.readInt(), b.readInt()))
+        }
+        val inserts = ArrayList<InsertRecord>(insertCount)
+        repeat(insertCount) {
+            inserts.add(readInsert(b))
+        }
+        val layoutCount = b.readInt()
+        val layouts = ArrayList<LayoutPage>(layoutCount)
+        repeat(layoutCount) {
+            val name = readString(b)
+            val g = readGeometry(b, b.readInt(), b.readInt(), b.readInt())
+            val li = b.readInt()
+            val layoutInserts = ArrayList<InsertRecord>(li)
+            repeat(li) { layoutInserts.add(readInsert(b)) }
+            val bounds = BoundingBox(b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat())
+            layouts.add(LayoutPage(name, g, layoutInserts, bounds))
+        }
+
+        return DrawingModel(
+            geometry = g,
+            layers = layers,
+            blocks = blocks,
+            inserts = inserts,
+            bounds = bounds,
+            extBounds = extBounds,
+            skippedCount = skippedCount,
+            stats = ParseStats("lcg", 0L, entityCount, skippedCount),
+            linetypes = linetypes,
+            layouts = layouts,
+        )
+    }
+
+    private fun readInsert(b: DataInputStream): InsertRecord = InsertRecord(
+        entityIndex = b.readInt(),
+        blockName = readString(b),
+        x = b.readFloat(),
+        y = b.readFloat(),
+        scaleX = b.readFloat(),
+        scaleY = b.readFloat(),
+        rotation = b.readFloat(),
+        rows = b.readInt(),
+        cols = b.readInt(),
+        rowSpacing = b.readFloat(),
+        colSpacing = b.readFloat(),
+    )
+
+    private fun writeGeometry(b: DataOutputStream, g: GeometryModel) {
+        writeIntArray(b, g.entityTypes)
+        writeIntArray(b, g.entityOffsets)
+        writeIntArray(b, g.entityCounts)
+        writeIntArray(b, g.layerIds)
+        writeIntArray(b, g.colorIndices)
+        // 手工构建的模型可能缺线型数组（长度 0），写零填充保持与实体数对齐
+        if (g.linetypeIds.size == g.entityCount) {
+            writeIntArray(b, g.linetypeIds)
+        } else {
+            writeIntArray(b, IntArray(g.entityCount))
+        }
+        for (w in g.lineWidths) b.writeFloat(w)
+        for (v in g.vertices) b.writeFloat(v)
+        for (t in g.textEntities) {
+            b.writeInt(t.entityIndex)
+            b.writeInt(t.layerIndex)
+            writeString(b, t.content)
+            b.writeFloat(t.insertX)
+            b.writeFloat(t.insertY)
+            b.writeFloat(t.height)
+            b.writeFloat(t.rotation)
+            b.writeInt(t.align)
+            b.writeInt(t.colorIndex)
+            b.writeFloat(t.widthFactor)
+            b.writeInt(t.verticalAlign)
+            b.writeFloat(t.fitWidth)
+            b.writeFloat(t.obliqueSkew)
+            b.writeInt(t.fontHint)
+        }
+    }
+
+    private fun readGeometry(b: DataInputStream, entityCount: Int, vertexCount: Int, textCount: Int): GeometryModel {
+        val types = readIntArray(b, entityCount)
+        val offsets = readIntArray(b, entityCount)
+        val counts = readIntArray(b, entityCount)
+        val layerIds = readIntArray(b, entityCount)
+        val colors = readIntArray(b, entityCount)
+        val lts = readIntArray(b, entityCount)
+        val widths = FloatArray(entityCount) { b.readFloat() }
+        val vertices = FloatArray(vertexCount) { b.readFloat() }
+        val texts = ArrayList<TextEntity>(textCount)
+        repeat(textCount) {
+            texts.add(
+                TextEntity(
+                    entityIndex = b.readInt(),
+                    layerIndex = b.readInt(),
+                    content = readString(b),
+                    insertX = b.readFloat(),
+                    insertY = b.readFloat(),
+                    height = b.readFloat(),
+                    rotation = b.readFloat(),
+                    align = b.readInt(),
+                    colorIndex = b.readInt(),
+                    widthFactor = b.readFloat(),
+                    verticalAlign = b.readInt(),
+                    fitWidth = b.readFloat(),
+                    obliqueSkew = b.readFloat(),
+                    fontHint = b.readInt(),
+                ),
+            )
+        }
+        return GeometryModel(vertices, types, offsets, counts, layerIds, colors, widths, texts, lts)
+    }
+
+    private fun writeIntArray(b: DataOutputStream, a: IntArray) {
+        b.writeInt(a.size)
+        for (v in a) b.writeInt(v)
+    }
+
+    private fun readIntArray(b: DataInputStream, count: Int): IntArray {
+        val n = b.readInt()
+        require(n == count) { "int array length mismatch: $n != $count" }
+        val a = IntArray(n)
+        for (i in 0 until n) a[i] = b.readInt()
+        return a
+    }
+
+    private fun writeString(b: DataOutputStream, s: String) {
+        val bytes = s.toByteArray(Charsets.UTF_8)
+        b.writeInt(bytes.size)
+        b.write(bytes)
+    }
+
+    private fun readString(b: DataInputStream): String {
+        val n = b.readInt()
+        val bytes = ByteArray(n)
+        b.readFully(bytes)
+        return String(bytes, Charsets.UTF_8)
+    }
+}

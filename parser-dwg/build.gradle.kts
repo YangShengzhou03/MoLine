@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.moline.leafcad.dwg"
+    namespace = "com.yangshengzhou.moline.dwg"
     compileSdk = 36
     ndkVersion = "26.1.10909125"
 

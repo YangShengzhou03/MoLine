@@ -1,0 +1,185 @@
+package com.yangshengzhou.moline.dxf
+
+import com.yangshengzhou.moline.core.Attrib
+import com.yangshengzhou.moline.core.BlockDefinition
+import com.yangshengzhou.moline.core.BoundingBox
+import com.yangshengzhou.moline.core.DrawingModel
+import com.yangshengzhou.moline.core.EntityType
+import com.yangshengzhou.moline.core.GeometryModel
+import com.yangshengzhou.moline.core.InsertRecord
+import com.yangshengzhou.moline.core.Layer
+import com.yangshengzhou.moline.core.ParseStats
+import com.yangshengzhou.moline.core.TextEntity
+import java.util.HashMap
+
+/**
+ * 紧凑几何布局构建器：parser-dxf 与 parser-dwg 共用，保证产物一致。
+ * 采用两段式：先按实体追加到动态缓冲，最后一次性冻结为平行数组。
+ */
+class GeometryBuilder {
+    private val vertexBuf = ArrayList<Float>(1 shl 16)
+    private val typeList = ArrayList<Int>(1 shl 12)
+    private val offsetList = ArrayList<Int>(1 shl 12)
+    private val countList = ArrayList<Int>(1 shl 12)
+    private val layerList = ArrayList<Int>(1 shl 12)
+    private val colorList = ArrayList<Int>(1 shl 12)
+    private val widthList = ArrayList<Float>(1 shl 12)
+    private val ltList = ArrayList<Int>(1 shl 12)
+    private val textList = ArrayList<TextEntity>(1 shl 8)
+    private val layerNames = ArrayList<String>()
+    private val layerColors = ArrayList<Int>()
+    private val layerFrozen = ArrayList<Boolean>()
+    private val layerIndexMap = HashMap<String, Int>()
+    private var minX = Float.MAX_VALUE
+    private var minY = Float.MAX_VALUE
+    private var maxX = -Float.MAX_VALUE
+    private var maxY = -Float.MAX_VALUE
+
+    fun layerIndex(name: String, colorIndex: Int, frozen: Boolean): Int {
+        layerIndexMap[name]?.let { return it }
+        val idx = layerNames.size
+        layerNames.add(name)
+        layerColors.add(colorIndex)
+        layerFrozen.add(frozen)
+        layerIndexMap[name] = idx
+        return idx
+    }
+
+    /** 追加一个几何实体；points 为扁平 x,y 数组。INSERT 占位实体传 inBounds=false 以免污染 fit 边界。 */
+    fun addGeometry(
+        type: EntityType,
+        layer: Int,
+        color: Int,
+        width: Float,
+        points: FloatArray,
+        inBounds: Boolean = true,
+        linetype: Int = 0,
+    ) {
+        if (points.size < 4 || points.size % 2 != 0) return
+        val offset = vertexBuf.size
+        for (v in points) vertexBuf.add(v)
+        typeList.add(type.code)
+        offsetList.add(offset)
+        countList.add(points.size / 2)
+        layerList.add(layer)
+        colorList.add(color)
+        widthList.add(width)
+        ltList.add(linetype)
+        if (inBounds) updateBounds(points)
+    }
+
+    /** 追加一条文字（TEXT/MTEXT 解析后调用）；FIT 拉伸文字的插入点即两点中点。 */
+    fun addText(
+        type: EntityType,
+        layer: Int,
+        color: Int,
+        content: String,
+        x: Float,
+        y: Float,
+        height: Float,
+        rotation: Float,
+        align: Int,
+        widthFactor: Float,
+        verticalAlign: Int = 0,
+        fitWidth: Float = 0f,
+        obliqueSkew: Float = 0f,
+        fontHint: Int = 0,
+        fontFile: String = "",
+    ) {
+        // 文字实体在几何模型中占位（offset 指向当前顶点末尾，count=0）
+        val entityIndex = typeList.size
+        // 文字不占顶点，占一个空几何位以保持平行数组对齐
+        typeList.add(type.code)
+        offsetList.add(vertexBuf.size)
+        countList.add(0)
+        layerList.add(layer)
+        colorList.add(color)
+        widthList.add(0f)
+        ltList.add(0)
+        textList.add(
+            TextEntity(
+                entityIndex, layer, content, x, y, height, rotation, align, color, widthFactor,
+                verticalAlign, fitWidth, obliqueSkew, fontHint, fontFile,
+            ),
+        )
+    }
+
+    /** 把 [from] 起追加的全部实体设为同一线型（HATCH 轮廓等单实体展开多条几何时使用）。 */
+    fun setEntityLinetype(from: Int, linetype: Int) {
+        for (i in from until ltList.size) ltList[i] = linetype
+    }
+
+    fun setInsertInfo(
+        entityIndex: Int,
+        blockName: String,
+        x: Float,
+        y: Float,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        rows: Int = 1,
+        cols: Int = 1,
+        rowSpacing: Float = 0f,
+        colSpacing: Float = 0f,
+    ) {
+        insertBlocks.add(InsertRecord(entityIndex, blockName, x, y, scaleX, scaleY, rotation, rows, cols, rowSpacing, colSpacing))
+    }
+
+    /** 为指定 INSERT 实体追加一个块属性（ATTRIB）。 */
+    fun addAttrib(insertIndex: Int, attrib: Attrib) {
+        attribMap.getOrPut(insertIndex) { ArrayList() }.add(attrib)
+    }
+
+    /** 当前实体累计边界快照（冻结前可用，供 RAY/XLINE 裁剪等后处理）。 */
+    fun boundsSnapshot(): BoundingBox =
+        if (minX > maxX) BoundingBox(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+        else BoundingBox(minX, minY, maxX, maxY)
+
+    /** INSERT 实体索引 → 属性列表（ATTRIB 实例），构建时并入对应 [InsertRecord]。 */
+    private val attribMap = HashMap<Int, MutableList<Attrib>>()
+
+    /** INSERT 实体的块引用表：渲染前由 BlockExpander 展开。 */
+    val insertBlocks: MutableList<InsertRecord> = ArrayList()
+
+    val entityCount: Int get() = typeList.size
+
+    private fun updateBounds(points: FloatArray) {
+        var i = 0
+        while (i < points.size) {
+            val x = points[i]; val y = points[i + 1]
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+            i += 2
+        }
+    }
+
+    fun buildWithSkipped(
+        blocks: Map<String, BlockDefinition>,
+        durationMs: Long,
+        skippedCount: Int,
+        linetypes: List<FloatArray> = emptyList(),
+    ): DrawingModel {
+        val layers = layerNames.indices.map { Layer(it, layerNames[it], layerColors[it], layerFrozen[it]) }
+        val geometry = freezeGeometry()
+        val bounds = if (minX > maxX) BoundingBox(0f, 0f, 1f, 1f) else BoundingBox(minX, minY, maxX, maxY)
+        val inserts = insertBlocks.map { it.copy(attribs = attribMap[it.entityIndex] ?: emptyList()) }
+        return DrawingModel(geometry, layers, blocks, inserts, bounds, null, skippedCount, ParseStats("DXF", durationMs, geometry.entityCount, skippedCount), linetypes)
+    }
+
+    /** 供块定义内部复用：冻结动态缓冲为独立的紧凑几何模型。 */
+    fun buildGeometryOnly(): GeometryModel = freezeGeometry()
+
+    private fun freezeGeometry(): GeometryModel = GeometryModel(
+        vertices = vertexBuf.toFloatArray(),
+        entityTypes = typeList.toIntArray(),
+        entityOffsets = offsetList.toIntArray(),
+        entityCounts = countList.toIntArray(),
+        layerIds = layerList.toIntArray(),
+        colorIndices = colorList.toIntArray(),
+        lineWidths = widthList.toFloatArray(),
+        textEntities = textList,
+        linetypeIds = ltList.toIntArray(),
+    )
+}

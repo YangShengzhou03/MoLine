@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.moline.leafcad.dxf"
+    namespace = "com.yangshengzhou.moline.dxf"
     compileSdk = 36
 
     defaultConfig { minSdk = 26 }
