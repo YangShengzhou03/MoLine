@@ -55,6 +55,23 @@ JAVA_HOME="/path/to/jdk21" ./gradlew test
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`，可直接安装（debug 签名）。
 
+## 应用信息（发布）
+
+| 项 | 值 |
+|---|---|
+| 应用名 | 墨线（英文系统桌面显示 Moline） |
+| 包名 | `com.yangshengzhou.moline` |
+| 版本 | versionName `0.1.0` / versionCode `1`（发版时递增） |
+| minSdk / targetSdk | 26 / 36 |
+| 签名算法 | SHA256withRSA |
+| 证书 MD5 | `41:B7:2D:AC:CD:17:49:76:7F:FD:7E:77:C6:C0:A9:29` |
+| 证书 SHA1 | `88:A2:80:D8:BA:54:05:EB:DF:69:C9:C4:53:43:05:D9:ED:ED:25:F8` |
+| 证书 SHA256 | `DC:F1:64:E7:4E:7F:5E:8B:5A:8B:A9:27:64:5E:1E:49:B7:C1:A2:C9:E7:AB:BE:42:02:73:69:2D:58:9F:86:75` |
+| 证书 DN | `CN=yangshengzhou, OU=Moline, O=Moline, L=Beijing, ST=Beijing, C=CN` |
+| 有效期 | 2026-12-07 ~ 2056-11-29 |
+
+> 签名指纹为公开信息（可从任意已签名 APK 提取），可安全公开；密钥库 `moline-release.jks` 与 `keystore.properties`（含密码）已随 `.gitignore` 排除，请勿提交仓库。
+
 ## 分发
 
 - **GitHub Releases**：<https://github.com/YangShengzhou03/MoLine/releases> 打 tag 发版，作为开源工具主入口。
