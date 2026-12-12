@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -713,12 +714,14 @@ private fun AboutPane() {
             .padding(top = 8.dp, bottom = LeafSpacing.ContentBottom),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(16.dp))
-        // 蓝图 M 应用图标
+        Spacer(Modifier.height(20.dp))
+        // 蓝图 M 应用图标：圆角呈现，与「我」页 Logo 风格统一
         Image(
             painter = painterResource(R.mipmap.ic_launcher_foreground),
             contentDescription = null,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier
+                .size(80.dp)
+                .clip(LeafRadius.Dialog),
         )
         Spacer(Modifier.height(16.dp))
         Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
