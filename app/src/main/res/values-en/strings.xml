@@ -1,0 +1,490 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Moline</string>
+
+    <string name="tab_home">Home</string>
+    <string name="tab_favorite">Favorites</string>
+    <string name="tab_draw">New</string>
+    <string name="tab_calc">Calc</string>
+    <string name="tab_me">Me</string>
+    <string name="more_menu">More</string>
+
+    <string name="create_sheet_title">New or Open</string>
+    <string name="open_drawing_hint">Select a DWG / DXF file from your device</string>
+    <string name="new_drawing">New Drawing</string>
+    <string name="new_drawing_hint">Create a blank drawing</string>
+    <string name="unnamed_drawing">Untitled Drawing</string>
+
+    <string name="open_drawing">Open Drawing</string>
+    <string name="layer">Layer</string>
+    <string name="open_failed">Cannot open this file right now</string>
+    <string name="open_failed_hint">The file may have been moved, deleted, or its format is not supported. Try again or pick another file.</string>
+    <string name="open_failed_unsupported">This format is not supported yet. You can open DWG / DXF / PLT / NC, images, or archives.</string>
+    <string name="open_failed_parse">The file content could not be parsed; it may be corrupted or incomplete. Try again or pick another file.</string>
+    <string name="open_failed_read">Failed to read the file; it may have been moved, deleted, or is inaccessible.</string>
+    <string name="loading_percent">Opening drawing %1$d%%</string>
+    <string name="loading_cancel_hint">Press back to cancel</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">OK</string>
+
+    <string name="measure_length">Length</string>
+    <string name="measure_clear">Clear</string>
+    <string name="measure_done">Done</string>
+
+
+    <string name="fit_screen">Fit to Screen</string>
+    <string name="file_info">File Info</string>
+    <string name="info_name">Name</string>
+    <string name="info_format">Format</string>
+    <string name="info_entities">Entities</string>
+    <string name="info_texts">Text</string>
+    <string name="info_layers">Layers</string>
+    <string name="info_skipped">Skipped Entities</string>
+    <string name="info_parse_time">Parse Time</string>
+    <string name="info_bounds">Bounding Box</string>
+
+    <string name="recents_empty">No recent files yet</string>
+    <string name="home_search_hint">Search file names</string>
+    <string name="search_empty">No matching files</string>
+    <string name="search_empty_hint">Try a different keyword</string>
+    <string name="search_history_title">Search History</string>
+    <string name="action_retry">Retry</string>
+    <string name="favorites_empty">No favorites yet</string>
+    <string name="action_favorite">Favorite</string>
+    <string name="action_unfavorite">Unfavorite</string>
+    <string name="action_search">Search</string>
+    <string name="action_clear">Clear</string>
+
+    <string name="more_license_text">Moline is released as open source under the GNU AGPL v3.\nCopyright © 2026 Yangshengzhou. All rights reserved.</string>
+    <string name="more_about_text">Moline is a free, offline, ad-free professional CAD drawing viewer: browse, measure, and inspect DWG / DXF files. Ink for the line, screen for the paper — see every drawing with perfect clarity.</string>
+    <string name="more_clear_history">Clear Recent History</string>
+    <string name="clear_history_text">This will delete all recent open records. Favorites are kept. Continue?</string>
+    <string name="clear_history_confirm">Clear</string>
+
+    <string name="action_export_png">Export PNG</string>
+    <string name="action_export_pdf">Export PDF</string>
+    <string name="export_factor_hint">Choose an export scale</string>
+    <string name="export_failed">Export failed (empty view or insufficient memory)</string>
+    <string name="export_done">Exported</string>
+
+    <string name="attr_title">Properties</string>
+    <string name="attr_type">Type</string>
+    <string name="attr_layer">Layer</string>
+    <string name="attr_color">Color</string>
+    <string name="attr_line_width">Line Weight</string>
+    <string name="attr_line_width_default">Default thin line</string>
+    <string name="attr_vertices">Vertices</string>
+    <string name="attr_diameter">Diameter</string>
+    <string name="attr_length">Length</string>
+    <string name="attr_hint">Tap an object in the drawing to view its properties</string>
+
+    <string name="measure_undo">Undo</string>
+    <string name="measure_inspect">Inspect</string>
+    <string name="measure_diameter">Diameter</string>
+
+    <string name="measure_hint_length">Tap two endpoints to measure the distance between them directly</string>
+    <string name="measure_hint_diameter">Tap a circle or ellipse to detect and display its diameter</string>
+    <string name="measure_result_length">Length %1$s</string>
+    <string name="measure_result_diameter">Diameter %1$s</string>
+    <string name="measure_diameter_invalid">No circular object selected. Tap a circle or ellipse.</string>
+
+    <string name="entity_line">Line</string>
+    <string name="entity_polyline">Polyline</string>
+    <string name="entity_circle">Circle</string>
+    <string name="entity_arc">Arc</string>
+    <string name="entity_text">Single-line Text</string>
+    <string name="entity_mtext">Multiline Text</string>
+    <string name="entity_insert">Block Reference</string>
+    <string name="entity_ellipse">Ellipse</string>
+    <string name="entity_spline">Spline</string>
+    <string name="entity_solid">Solid Fill</string>
+    <string name="entity_point">Point</string>
+    <string name="entity_unknown">Unknown</string>
+
+    <string name="export_file_name">Moline Drawing.png</string>
+    <string name="export_file_name_pdf">Moline Drawing.pdf</string>
+    <string name="export_pdf_failed">PDF export failed (empty drawing or insufficient memory)</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_group_general">General</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_measure_unit">Measurement Unit</string>
+    <string name="settings_export_factor">Default Export Scale</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="settings_theme_system">Follow System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_show_grid">Canvas Grid</string>
+    <string name="settings_show_grid_hint">Show adaptive grid lines on the dark canvas</string>
+    <string name="settings_grid_on">Grid On</string>
+    <string name="settings_grid_off">Grid Off</string>
+    <string name="settings_line_widths">Line Weight Rendering</string>
+    <string name="settings_line_widths_on">Use Drawing Line Weights</string>
+    <string name="settings_line_widths_off">Uniform Thin Lines</string>
+    <string name="settings_text_scale">Text Size</string>
+    <string name="settings_measure_decimals">Measurement Decimals</string>
+    <string name="settings_keep_screen_on">Keep Screen On While Viewing</string>
+    <string name="settings_keep_screen_on_hint">The screen will not turn off automatically while viewing drawings</string>
+    <string name="thumbs_cleared">Thumbnail cache cleared</string>
+    <string name="settings_measure_export">Measure &amp; Export</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_cache_usage">Thumbnail Cache Usage</string>
+    <string name="settings_cache_note">Clearing does not affect drawing files; list thumbnails are regenerated while browsing</string>
+    <string name="settings_clear_now">Clear Cache</string>
+    <string name="settings_cache_calculating">Calculating…</string>
+    <string name="settings_summary_offline">Fully offline · No data collection</string>
+    <string name="settings_summary_noperm">Zero-permission operation</string>
+    <string name="settings_about">About Moline</string>
+    <string name="about_values_title">Brand Values</string>
+    <string name="value_free_title">Free Forever</string>
+    <string name="value_free_desc">No paywalls, no ads, ever</string>
+    <string name="value_offline_title">Offline First</string>
+    <string name="value_offline_desc">Get everything done without a network</string>
+    <string name="value_privacy_title">Privacy by Design</string>
+    <string name="value_privacy_desc">Zero permissions; your data never leaves the device</string>
+    <string name="value_craft_title">Focused Craft</string>
+    <string name="value_craft_desc">Focused on viewing and measuring, with every detail done right</string>
+    <string name="about_copyright">Copyright © 2026 Yangshengzhou\nAll rights reserved.</string>
+    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_license">License</string>
+    <string name="settings_opensource">Open Source Notices</string>
+    <string name="settings_permissions">System Permissions</string>
+    <string name="settings_text_scale_standard">Standard</string>
+    <string name="settings_text_scale_large">Large</string>
+    <string name="settings_text_scale_xlarge">Extra Large</string>
+    <string name="settings_decimals_integer">Integer</string>
+    <string name="settings_decimals_one">1 decimal</string>
+    <string name="settings_decimals_two">2 decimals</string>
+    <string name="settings_factor_scale">%1$dx</string>
+    <string name="settings_license_summary">AGPLv3</string>
+    <string name="settings_opensource_summary">Jetpack Compose · Kotlin · LibreDWG</string>
+    <string name="settings_size_mb">%1$.1f MB</string>
+    <string name="settings_size_kb">%1$d KB</string>
+    <string name="settings_size_b">%1$d B</string>
+    <!-- Legal pages use a "Title|Body" multi-section structure (ADR-036), split on the first | at load time -->
+    <string-array name="privacy_sections">
+        <item>Overview|Moline (referred to below as \"this app\") is developed and provided by its copyright holder. This policy explains how this app handles your information and data. Every statement here reflects the actual behavior of the app: it runs entirely on your device, establishes no network connections, includes no networking capability, and is purely offline standalone software, so no ICP filing is legally required.</item>
+        <item>We Collect Nothing|This app does not collect, record, or upload any personal information or usage data: no account system, no registration, no login; no analytics or tracking of any usage behavior; it does not read contacts, location, photo library, clipboard, or any other system data; and it contains no analytics, advertising, or tracking SDKs.</item>
+        <item>Where Data Is Stored|Drawing files you open are parsed and rendered only on the device, with no network transmission. To speed up reopening, the app keeps a copy of the drawing in its own private storage directory; that copy is accessible only to this app and never leaves your device. Recent open records, favorites, and preferences are also stored in the app\'s private storage directory. Except when you actively use the system share feature, no data leaves your device. Uninstalling the app permanently deletes all of the above.</item>
+        <item>Cached Data|To improve the browsing experience, the app caches drawing thumbnails and private copies of opened drawings locally. The cache is used only to speed up list loading and reopening; it can be cleared in one tap under \"Settings → Data\" or by removing the corresponding records. Clearing the cache does not affect the drawing files themselves.</item>
+        <item>Data Security and Backup|This app does not modify or delete your original drawing files. You are responsible for the safekeeping of the drawings you open and their backups and exported outputs. This app is not liable for any data loss caused by device failure, system cleanup, app uninstallation, or misoperation. Please back up important drawings yourself.</item>
+        <item>Protection of Minors|This app is a professional engineering drafting tool. It does not collect any information from children and contains no content unsuitable for minors.</item>
+        <item>Policy Changes|If future versions change how data is handled, we will update the description on this page first and clearly indicate the effective date. The app\'s commitment never changes: your drawings and usage data will never be uploaded in any form.</item>
+        <item>Contact Us|If you have any questions, comments, or suggestions about this policy, you can reach the copyright holder through the Issue system of the app\'s open source project repository.</item>
+    </string-array>
+    <string-array name="license_sections">
+        <item>License Overview|Moline is free software, released under the GNU Affero General Public License version 3 (GNU AGPL v3). You are free to use, study, modify, and redistribute this software, subject to the corresponding conditions of AGPLv3. This page is a summary of key license points and does not constitute the license text itself; the complete terms are governed by the official GNU AGPL v3 text.</item>
+        <item>Scope of the Grant|Under AGPLv3, you have the following freedoms: run the software for any purpose, without field-of-use restrictions; study the source code and modify it as needed; redistribute unmodified copies of the software; and distribute your modified versions.</item>
+        <item>Conditions of the Grant|When distributing the software or modified versions, you must license them under the same AGPLv3 license and provide the complete corresponding source code. If you interact remotely with users over a network (for example, by hosting an online viewing service), you must also give those users a way to obtain the complete source code. You may not remove or alter copyright and license notices in the software. If you distribute binaries, you must include the source code or provide a valid means of obtaining it.</item>
+        <item>No Warranty|The software is provided \"as is\", without warranty of any kind. To the maximum extent permitted by applicable law, the copyright holder and contributors provide no express or implied warranties, including but not limited to warranties of merchantability, fitness for a particular purpose, and non-infringement. You bear all risks arising from use of the software, including the risk that drawing parsing results are incorrect — the app\'s parsing and measurement results are for reference only and cannot replace verification in professional software or official design documents.</item>
+        <item>Limitation of Liability|In no event shall the copyright holder or contributors be liable for any data loss, profit loss, engineering loss, or any direct, indirect, incidental, special, or consequential damages arising from the use of or inability to use this software, except where mandatory law provides otherwise. You acknowledge that you are fully aware this is free and open source software, and that this limitation of liability is a precondition for using it.</item>
+        <item>Trademarks and Brand|The \"Moline\" and \"墨线\" names, logos, and brand elements are not within the scope of the AGPLv3 grant. Modified versions may be freely redistributed, but may not be promoted or distributed under the name \"Moline\" or \"墨线\" in order to avoid confusion with the original.</item>
+        <item>Third-Party Components|The third-party components used by this software (see \"Open Source Notices\") are each governed by their original licenses; their license terms apply independently and are not changed by this agreement.</item>
+        <item>Termination of the License|If you violate the terms of AGPLv3, the license granted to you terminates automatically. Termination does not affect the existing rights of third parties who obtained copies of the software legally under the same license.</item>
+        <item>Copyright Notice|The copyright of this software belongs to Yangshengzhou (Copyright © 2026 Yangshengzhou), with all statutory rights reserved. The complete text of GNU AGPL v3 is available at www.gnu.org/licenses.</item>
+    </string-array>
+    <string-array name="opensource_sections">
+        <item>About This Notice|Moline was built using the following excellent open source projects, and we sincerely thank all contributors. The rights in each component belong to their respective owners, and this app\'s use of third-party components strictly follows their original licenses.</item>
+        <item>Kotlin and Jetpack Compose (Apache License 2.0)|The UI layer is built on Google Jetpack Compose and AndroidX, with Kotlin as the development language. Apache License 2.0 permits free use, modification, and commercial use, provided copyright and license notices are retained.</item>
+        <item>LibreDWG (GPL/LGPL)|DWG file decoding is based on the LibreDWG project — an important free implementation of DWG format reading and writing in the GNU ecosystem, and the foundation of this app\'s DWG support.</item>
+        <item>Android Open Source Project|This app runs on the Android platform and uses the framework, graphics, and runtime capabilities provided by the Android Open Source Project (AOSP).</item>
+        <item>Rights in Original Work|The DXF parser, geometry computation kernel, rendering pipeline, and all interface code are original to this project. The rights to the Moline name, brand identity, and all original code are reserved by the copyright holder (Copyright © 2026 Yangshengzhou), which holds the copyright and reserves the right to pursue infringement claims.</item>
+        <item>Full License Texts|The complete text of each component\'s license is available on its official project page: Apache License 2.0 at www.apache.org/licenses, and GNU AGPL v3 at www.gnu.org/licenses.</item>
+    </string-array>
+    <string-array name="permissions_sections">
+        <item>Zero-Permission Commitment|Moline requests no Android system permissions: no storage, location, camera, microphone, contacts, phone, network, or any other normal or dangerous permission. You can verify this at any time under system \"Settings → Apps → Moline → Permissions\" — the permission list is empty.</item>
+        <item>How File Access Works|Opening a drawing is done through the system file picker (SAF, Storage Access Framework): you actively select a file, and the system grants the app temporary read access to the contents of the selected file. The app can access only the drawing files you explicitly select and cannot scan or read any other files on your device.</item>
+        <item>Keep Screen On|The \"Keep Screen On\" feature while viewing drawings is implemented with the standard Android window flag (FLAG_KEEP_SCREEN_ON); it is a window behavior setting and requires no permissions.</item>
+        <item>Why We Insist on Zero Permissions|Zero permissions means: no network permission, so \"uploading data\" is impossible at the system level; no storage permission, so \"scanning your files\" is equally impossible; the app presents no privacy attack surface at all. This is the technical foundation of the app\'s privacy commitment, not just a slogan.</item>
+        <item>Principles for Future Permissions|If a permission is genuinely needed in the future, we will strictly follow three principles: minimum necessary — request only the minimum permission required by the feature; transparent purpose — explain the purpose and necessity to you on this page; optional degradation — denying the permission does not affect core functionality.</item>
+    </string-array>
+    <string name="unit_mm">Millimeters (mm)</string>
+    <string name="unit_cm">Centimeters (cm)</string>
+    <string name="unit_m">Meters (m)</string>
+    <string name="unit_in">Inches (in)</string>
+
+    <string name="more_help">Help</string>
+    <string name="help_title">Help</string>
+    <string name="help_gesture_title">Gestures</string>
+    <string name="help_gesture_text">Drag with one finger to pan, with inertia after release; pinch with two fingers to zoom; double-tap to zoom in quickly; tap the zoom percentage capsule in the top-right corner or \"Fit to Screen\" to return to the full drawing. The drawing orientation always stays unchanged, so there is no need to worry about accidental rotation.</string>
+    <string name="help_measure_title">Measure</string>
+    <string name="help_measure_text">Tap \"Measure\" in the toolbar to open the measurement tools: two-point length, continuous measurement (accumulates length point by point; close back to the first point for a perimeter), area / perimeter (tap points to enclose a region), point-to-line distance, and diameter. The \"Object Snap\" switch snaps to endpoints, midpoints, intersections, and centers. Tap \"Inspect\" to view object type, layer, color, line weight, and length. Units and precision are adjusted under \"Settings → Measure &amp; Export\"; drawings are displayed in millimeters by default.</string>
+    <string name="help_inspect_title">Properties</string>
+    <string name="help_inspect_text">In properties mode, tap an object to view its type, layer, color, line weight, vertex count, and length.</string>
+    <string name="help_canvas_title">Canvas</string>
+    <string name="help_canvas_text">Professional dark canvas (deep blue-gray background + adaptive grid); lines are displayed in ACI standard index colors and automatically brightened for the dark background to ensure clear readability.</string>
+    <string name="help_library_title">Drawing Library</string>
+    <string name="help_library_text">Long-press a card on the home screen to enter multi-select: \"Select All\" in the top bar, then batch delete / share / convert to PDF at the bottom (export one by one after choosing a target folder). Opened drawings keep a copy inside the app for instant offline opening.</string>
+    <string name="help_export_title">Export</string>
+    <string name="help_export_text">Supports exporting PNG images (1x / 2x / 3x scale options, longest side no more than 4096 pixels) and PDF documents (A4 pages, lossless vectors, portrait or landscape chosen automatically to match the drawing proportions). \"Plot to Paper\" exports to A0–A4 sheets at scales from 1:1 to 1:1000 (PNG / PDF), using the current view center as the plot center.</string>
+
+    <string name="calc_convert">Unit Conversion</string>
+    <string name="calc_engineer">Engineering Calc</string>
+    <string name="calc_kind_length">Length</string>
+    <string name="calc_kind_area">Area</string>
+    <string name="calc_kind_angle">Angle</string>
+    <string name="calc_from">From</string>
+    <string name="calc_to">To</string>
+    <string name="calc_value">Input Value</string>
+    <string name="calc_polar">Coordinate Forward Calculation</string>
+    <string name="calc_inverse">Coordinate Inverse Calculation</string>
+    <string name="calc_x1">X1</string>
+    <string name="calc_y1">Y1</string>
+    <string name="calc_x2">X2</string>
+    <string name="calc_y2">Y2</string>
+    <string name="calc_dist">Distance</string>
+    <string name="calc_azimuth">Azimuth (degrees)</string>
+    <string name="calc_result_x">Result X</string>
+    <string name="calc_result_y">Result Y</string>
+    <string name="calc_invalid">Enter a valid number</string>
+    <string name="calc_expr">Expression Calculator</string>
+    <string name="calc_expr_hint">e.g. (2+3)×sin(30)</string>
+    <string name="calc_expr_error">Invalid expression</string>
+    <string name="calc_clear">Clear</string>
+    <string name="calc_scale">Scale Conversion</string>
+    <string name="calc_scale_to_actual">Map → Actual</string>
+    <string name="calc_scale_to_map">Actual → Map</string>
+    <string name="calc_scale_ratio">Scale 1:N (1:500 or 500)</string>
+    <string name="calc_scale_map_len">Map length (mm)</string>
+    <string name="calc_scale_actual_len">Actual length (m)</string>
+    <string name="calc_scale_presets">Common scales</string>
+    <string name="calc_scale_actual_result">Actual length</string>
+    <string name="calc_scale_map_result">Map length</string>
+    <string name="calc_dms">DMS ↔ Decimal</string>
+    <string name="calc_dms_to_decimal">DMS → Decimal</string>
+    <string name="calc_dms_to_dms">Decimal → DMS</string>
+    <string name="calc_dms_degree">Deg</string>
+    <string name="calc_dms_minute">Min</string>
+    <string name="calc_dms_second">Sec</string>
+    <string name="calc_dms_decimal">Decimal degrees (or 45°30′20″)</string>
+    <string name="calc_dms_result_decimal">Decimal degrees</string>
+    <string name="calc_geo">Geometry &amp; Structure</string>
+    <string name="calc_geo_triangle">Triangle</string>
+    <string name="calc_geo_circle">Circle &amp; Arc</string>
+    <string name="calc_geo_steel">Steel Weight</string>
+    <string name="calc_geo_side_a">Side a</string>
+    <string name="calc_geo_side_b">Side b</string>
+    <string name="calc_geo_side_c">Side c</string>
+    <string name="calc_geo_included_c">Included angle C (deg)</string>
+    <string name="calc_geo_third_side">Third side c</string>
+    <string name="calc_geo_angle_a">Angle A (deg)</string>
+    <string name="calc_geo_angle_b">Angle B (deg)</string>
+    <string name="calc_geo_angle_c">Angle C (deg)</string>
+    <string name="calc_geo_area">Area</string>
+    <string name="calc_geo_radius">Radius</string>
+    <string name="calc_geo_center_angle">Central angle (deg)</string>
+    <string name="calc_geo_arc_length">Arc length</string>
+    <string name="calc_geo_sector_area">Sector area</string>
+    <string name="calc_geo_circle_area">Circle area</string>
+    <string name="calc_geo_circle_circum">Circumference</string>
+    <string name="calc_steel_bar">Round Bar</string>
+    <string name="calc_steel_plate">Plate</string>
+    <string name="calc_steel_pipe">Pipe</string>
+    <string name="calc_steel_diameter">Diameter (mm)</string>
+    <string name="calc_steel_outer">Outer dia. (mm)</string>
+    <string name="calc_steel_wall">Wall thickness (mm)</string>
+    <string name="calc_steel_thick">Thickness (mm)</string>
+    <string name="calc_steel_width">Width (mm)</string>
+    <string name="calc_steel_length">Length (m)</string>
+    <string name="calc_steel_qty">Qty</string>
+    <string name="calc_steel_per_meter">Theoretical weight (kg/m)</string>
+    <string name="calc_steel_sheet">Sheet weight (kg)</string>
+    <string name="calc_steel_total">Total (kg)</string>
+    <string name="calc_unit_mu">mu</string>
+    <string name="calc_expr_desc">Scientific expressions with functions and constants</string>
+    <string name="calc_scale_desc">1:N scale, map and actual conversion</string>
+    <string name="calc_convert_desc">Convert length, area and angle units</string>
+    <string name="calc_dms_desc">DMS and decimal degrees conversion</string>
+    <string name="calc_engineer_desc">Coordinate forward and inverse</string>
+    <string name="calc_geo_desc">Triangle, circle/arc and steel weight</string>
+
+    <string name="back">Back</string>
+    <string name="version">Version %1$s</string>
+    <string name="favorites_empty_hint">Open a drawing, then tap the star in the top-right corner to favorite it</string>
+    <string name="recents_empty_hint">Open a DWG, DXF, PLT, NC, image, PDF or archive and it will appear here</string>
+
+    <string name="splash_copyright">© 2026 Moline · Yangshengzhou</string>
+    <string name="home_feed_recent">Recent</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_dwg">DWG</string>
+    <string name="home_filter_dxf">DXF</string>
+    <string name="search_hint_title">Search Drawings</string>
+    <string name="search_hint_body">Enter keywords from file names to find drawings you opened before</string>
+    <string name="search_result_count">%1$d results found</string>
+    <string name="more_tagline">Ink for the line · Observe all things</string>
+
+    <string name="record_share">Share Original File</string>
+    <string name="record_remove">Remove from Records</string>
+    <string name="record_removed">Removed from records</string>
+
+    <string name="select_all">Select All</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="batch_remove">Delete</string>
+    <string name="batch_share">Share</string>
+    <string name="batch_export_pdf">To PDF</string>
+    <string name="batch_remove_confirm">Delete %1$d records?</string>
+    <string name="batch_remove_ok">Delete</string>
+    <string name="records_removed">Selected records deleted</string>
+    <string name="batch_pdf_done">%1$d PDFs exported</string>
+    <string name="zoom_percent">Zoom %1$d%%</string>
+    <string name="batch_pdf_partial">%1$d PDFs exported, %2$d failed</string>
+
+    <!-- Layout (PaperSpace) -->
+    <string name="space_model">Model</string>
+    <string name="info_layouts">Layouts</string>
+
+    <!-- Text search within a drawing -->
+    <string name="action_search_text">Search text</string>
+    <string name="search_text_hint">Search text in the drawing</string>
+
+    <!-- Annotations and markup -->
+    <string name="annotate">Annotate</string>
+    <string name="annotate_circle">Circle</string>
+    <string name="annotate_arrow">Arrow</string>
+    <string name="annotate_text">Text</string>
+    <string name="annotate_clear_confirm">Clear all annotations?</string>
+
+    <!-- Parse failure diagnostics -->
+    <string name="diag_copy">Copy Diagnostic Info</string>
+    <string name="diag_copied">Diagnostic info copied</string>
+    <string name="diag_app">App: %1$s %2$s</string>
+    <string name="diag_android">Android: %1$s (API %2$d)</string>
+    <string name="diag_device">Device: %1$s %2$s</string>
+
+    <!-- Feedback -->
+    <string name="feedback_title">Feedback</string>
+    <string name="feedback_intro_title">Tell us what you think</string>
+    <string name="feedback_intro_text">Feature suggestions, experience issues, or drawings that fail to open — all feedback is welcome. When describing a problem, include the steps you took and the drawing format (DWG / DXF) to help us locate it faster.</string>
+    <string name="feedback_desc_title">Description (optional)</string>
+    <string name="feedback_desc_placeholder">e.g. hatch fill looks wrong when opening a DXF, or a feature you would like…</string>
+    <string name="feedback_diag_title">Diagnostic Info</string>
+    <string name="feedback_action_title">Submit Feedback</string>
+    <string name="feedback_copy">Copy Feedback Template</string>
+    <string name="feedback_copied">Template copied — paste it into a repository Issue</string>
+    <string name="feedback_open_issue">Open Repository Issues</string>
+    <string name="feedback_open_issue_failed">No app found to open the link</string>
+    <string name="feedback_issue_url">https://gitee.com/Yangshengzhou/mo-line/issues</string>
+    <string name="feedback_template">Description:\n%1$s\n\n%2$s</string>
+    <string name="feedback_channel_title">Feedback Channels</string>
+    <string name="feedback_channel_text">Tap \"Open Repository Issues\" to jump to the open source repository and paste the copied template, or leave a comment in the review section of the app store. Neither option uploads any data automatically; sending is done actively by you outside the app.</string>
+
+    <!-- Rating prompt -->
+    <string name="rating_title">Enjoying it so far?</string>
+    <string name="rating_text">Moline has opened quite a few drawings with you. If it has helped, a good review in the app store is the best support for this free offline tool.</string>
+    <string name="rating_go">Rate Now</string>
+    <string name="rating_later">Later</string>
+    <string name="rating_never">Never Ask Again</string>
+    <string name="rating_no_market">No app store found. You can open the store manually and search for \"Moline\".</string>
+
+    <!-- Help: annotate / search / layout -->
+    <string name="help_annotate_title">Annotate</string>
+    <string name="help_annotate_text">Tap \"Annotate\" in the toolbar to enter review mode: drag to draw a red circle, drag an arrow from its start point to its target, or tap to place text and then type. Annotations are stored in world coordinates, scale and pan with the drawing, and are saved independently for each space in each drawing. Exporting to PNG / PDF includes the current annotations; \"Clear\" removes all annotations at once.</string>
+    <string name="help_search_title">Text Search</string>
+    <string name="help_search_text">\"Search text\" in the top-bar overflow menu finds text entities (single-line / multiline text) in the drawing by keyword. Tapping a result locates and highlights it automatically — handy for quickly finding axis numbers, room names, or equipment tags in large drawings.</string>
+    <string name="help_layout_title">Layout</string>
+    <string name="help_layout_text">When a drawing contains PaperSpace layouts, a \"Model / Layout\" tab appears in the top-left corner of the viewer so you can switch to the layout space containing the title block, border, and annotations. Layer visibility stays consistent across spaces.</string>
+    <string name="help_compare_title">Compare Drawings</string>
+    <string name="help_compare_text">"Compare Drawings" in the top-bar overflow menu lets you pick another DWG / DXF drawing, which is overlaid in cyan and center-aligned by bounding box for checking differences between revisions. You can hide or close the comparison at any time.</string>
+
+    <!-- Crash log (local, never auto-uploaded) -->
+    <string name="crash_title">Unexpected Crash Last Run</string>
+    <string name="crash_text">Moline ran into an unexpected problem and closed. You can export the local log and send it along with your feedback to help pinpoint the issue. The log stays on your device and is never uploaded automatically.</string>
+    <string name="crash_export">Export Log</string>
+    <string name="crash_close">Close</string>
+
+    <!-- Measurement upgrades: continuous / area / point-to-line / object snap -->
+    <string name="measure_entry">Measure</string>
+    <string name="measure_tool_title">Measure</string>
+    <string name="measure_tool_length">Two-Point Length</string>
+    <string name="measure_tool_length_hint">Tap two endpoints to measure the distance between them</string>
+    <string name="measure_tool_polyline">Continuous</string>
+    <string name="measure_tool_polyline_hint">Accumulate length point by point; close back to the first point for a perimeter</string>
+    <string name="measure_tool_area">Area / Perimeter</string>
+    <string name="measure_tool_area_hint">Tap points to enclose a region and get its area and perimeter</string>
+    <string name="measure_tool_distance">Point-to-Line Distance</string>
+    <string name="measure_tool_distance_hint">Tap a reference point, then an object, to measure the shortest distance</string>
+    <string name="measure_tool_diameter">Diameter</string>
+    <string name="measure_tool_diameter_hint">Tap a circle or ellipse to detect its diameter</string>
+    <string name="measure_snap">Object Snap</string>
+    <string name="measure_snap_hint">Snap to endpoints, midpoints, intersections, and centers</string>
+    <string name="measure_hint_polyline">Tap to add points and accumulate length; tap near the first point to close it into a perimeter</string>
+    <string name="measure_hint_area">Tap points to enclose a region; tap near the first point to close it and show area and perimeter</string>
+    <string name="measure_hint_distance">Tap a reference point first, then tap the target object</string>
+    <string name="measure_hint_distance_target">Reference point set. Now tap the target object.</string>
+    <string name="measure_distance_invalid">No object selected. Tap an object in the drawing.</string>
+    <string name="measure_result_polyline">Length %1$s</string>
+    <string name="measure_result_perimeter">Perimeter %1$s</string>
+    <string name="measure_result_area">Area %1$s</string>
+    <string name="measure_result_area_perimeter">Area %1$s · Perimeter %2$s</string>
+    <string name="measure_result_distance">Distance %1$s</string>
+
+    <!-- Fast mode (automatic load reduction for large drawings) -->
+    <string name="fast_mode">Fast Mode</string>
+    <string name="fast_mode_hint">This drawing is large, so Fast Mode was enabled to keep it smooth</string>
+
+    <!-- Paper plot export (choose paper / scale) -->
+    <string name="action_plot">Plot to Paper</string>
+    <string name="plot_title">Plot to Paper</string>
+    <string name="plot_paper">Paper</string>
+    <string name="plot_scale">Scale</string>
+    <string name="plot_orientation">Orientation</string>
+    <string name="plot_portrait">Portrait</string>
+    <string name="plot_landscape">Landscape</string>
+    <string name="plot_center_hint">The current view center is used as the plot center; anything outside the sheet is clipped</string>
+    <string name="plot_export_png">Export PNG</string>
+    <string name="plot_export_pdf">Export PDF</string>
+
+    <!-- Drawing compare -->
+    <string name="action_compare">Compare Drawings</string>
+    <string name="compare_show">Show Comparison</string>
+    <string name="compare_hide">Hide Comparison</string>
+    <string name="compare_clear">Close Comparison</string>
+    <string name="compare_indicator">Compare: %1$s</string>
+    <string name="compare_empty_hint">Pick another DWG / DXF drawing to compare</string>
+
+    <!-- Font substitution -->
+    <string name="settings_font_title">Font Substitution</string>
+    <string name="settings_font_import">Import font file</string>
+    <string name="settings_font_imported">Imported fonts</string>
+    <string name="settings_font_map">Substitution rules</string>
+    <string name="settings_font_map_hint">Source font name → target; target can be a system family (serif / sans-serif / monospace) or an imported file name</string>
+    <string name="settings_font_add">Add rule</string>
+    <string name="settings_font_source">Source font name</string>
+    <string name="settings_font_target">Target font</string>
+    <string name="settings_font_none">No font imported yet; import a TTF / OTF / TTC first</string>
+    <string name="settings_font_import_failed">Failed to import font</string>
+
+    <!-- Measurement report -->
+    <string name="action_report">Measure Report</string>
+    <string name="report_title">Measure Report</string>
+    <string name="report_empty">No measurement finished in this session yet</string>
+    <string name="report_export">Export PDF</string>
+    <string name="report_clear">Clear records</string>
+    <string name="export_file_name_report">MolineMeasureReport.pdf</string>
+
+    <!-- Block attribute BOM -->
+    <string name="action_bom">Attribute Schedule</string>
+    <string name="bom_title">Attribute Schedule</string>
+    <string name="bom_empty">This drawing has no attributed block references</string>
+    <string name="bom_count">Qty</string>
+    <string name="bom_export_csv">Export CSV</string>
+    <string name="bom_export_failed">Failed to export BOM</string>
+    <string name="export_file_name_csv">MolineBOM.csv</string>
+    <!-- 栅格查看（位图 / PDF） -->
+    <string name="tab_raster">Raster</string>
+    <string name="raster_error">Cannot render this file</string>
+    <string name="raster_unsupported_os">This image format is not supported by the current system version. Please upgrade your system.</string>
+    <string name="raster_info_image">%1$s · %2$d × %3$d</string>
+    <string name="raster_info_pdf">%1$s · %2$d pages</string>
+    <string name="raster_rotate">Rotate</string>
+    <string name="raster_page">Page %1$d / %2$d</string>
+    <string name="raster_prev">Previous page</string>
+    <string name="raster_next">Next page</string>
+    <string name="raster_reset">Reset view</string>
+    <!-- 压缩包浏览 -->
+    <string name="tab_archive">Archive</string>
+    <string name="archive_empty">No openable files in this archive</string>
+</resources>

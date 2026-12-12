@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_ink">#1F2329</color>
+    <color name="splash_bg">#1F2329</color>
+    <!-- 自适应图标背景：取自 Logo 主色，避免 launcher 遮罩透出白边 -->
+    <color name="ic_launcher_background">#151D2A</color>
+</resources>

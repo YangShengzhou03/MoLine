@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 零权限：不声明 INTERNET，不声明存储权限（文件访问走 SAF） -->
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/MolineTheme.Launch">
+            <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 允许从文件管理器直接打开 DWG/DXF（ADR-033）：
+                 按格式注册常见 MIME，octet-stream 兜底无类型二进制；
+                 不使用 */* 万金油，避免出现在无关文件的「打开方式」里 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/acad" />
+                <data android:mimeType="application/x-acad" />
+                <data android:mimeType="application/autocad_dwg" />
+                <data android:mimeType="application/dwg" />
+                <data android:mimeType="application/x-dwg" />
+                <data android:mimeType="application/x-autocad" />
+                <data android:mimeType="application/dxf" />
+                <data android:mimeType="application/x-dxf" />
+                <data android:mimeType="image/vnd.dwg" />
+                <data android:mimeType="image/x-dwg" />
+                <data android:mimeType="image/vnd.dxf" />
+                <data android:mimeType="image/x-dxf" />
+                <data android:mimeType="drawing/dwg" />
+                <data android:mimeType="application/octet-stream" />
+                <!-- 位图 / PDF / 压缩包：独立查看屏 -->
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/avif" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/java-archive" />
+                <data android:mimeType="application/jar" />
+                <data android:mimeType="application/vnd.google-earth.kmz" />
+                <!-- HPGL/PLT 与 G-code（常见非标 MIME；多数文件管理器走 octet-stream 兜底） -->
+                <data android:mimeType="application/hpgl" />
+                <data android:mimeType="application/x-hpgl" />
+                <data android:mimeType="application/x-plt" />
+                <data android:mimeType="application/plt" />
+                <data android:mimeType="application/x-nc" />
+                <data android:mimeType="application/x-gcode" />
+                <data android:mimeType="application/gcode" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

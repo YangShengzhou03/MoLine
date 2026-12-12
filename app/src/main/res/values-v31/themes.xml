@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+（API 31+）系统强制冷启动闪屏：把系统闪屏配置成与应用内启动页
+         相同的品牌视觉（墨黑底 + 白圆底蓝图 M 图标），消除「先闪一下系统屏、
+         再进品牌启动页」的两段式割裂感。API 31 以下沿用 windowBackground 方案。 -->
+    <style name="MolineTheme.Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFFFFF</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

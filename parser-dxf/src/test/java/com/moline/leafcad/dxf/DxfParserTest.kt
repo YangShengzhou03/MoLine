@@ -1,0 +1,749 @@
+package com.moline.leafcad.dxf
+
+import com.moline.leafcad.core.BlockExpander
+import com.moline.leafcad.core.EntityType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DxfParserTest {
+    @Test
+    fun parsesLinetypeTableAndEntityBinding() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("TABLES")
+            appendLine("0"); appendLine("LTYPE")
+            appendLine("2"); appendLine("DASHED")
+            appendLine("70"); appendLine("2")
+            appendLine("49"); appendLine("3.0")
+            appendLine("49"); appendLine("-1.5")
+            appendLine("0"); appendLine("LAYER")
+            appendLine("2"); appendLine("中心线")
+            appendLine("62"); appendLine("1")
+            appendLine("6"); appendLine("DASHED")
+            appendLine("0"); appendLine("ENDTAB")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            // 实体显式引用 DASHED（组码 6）
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("6"); appendLine("DASHED")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("50.0")
+            appendLine("21"); appendLine("0.0")
+            // 实体无组码 6：继承图层「中心线」的 DASHED
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("中心线")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("5.0")
+            appendLine("11"); appendLine("50.0")
+            appendLine("21"); appendLine("5.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        // 线型表：0=实线占位，1=DASHED(3, -1.5)
+        assertEquals(2, model.linetypes.size)
+        assertEquals(3f, model.linetypes[1][0], 0.001f)
+        assertEquals(-1.5f, model.linetypes[1][1], 0.001f)
+        assertEquals(1, model.geometry.linetypeOf(0)) // 实体显式引用
+        assertEquals(1, model.geometry.linetypeOf(1)) // 图层继承
+    }
+
+    @Test
+    fun parsesStyleTableAndTextBinding() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("TABLES")
+            appendLine("0"); appendLine("STYLE")
+            appendLine("2"); appendLine("ROMANS")
+            appendLine("3"); appendLine("romans.shx")
+            appendLine("50"); appendLine("15.0")
+            appendLine("41"); appendLine("0.8")
+            appendLine("0"); appendLine("ENDTAB")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("TEXT")
+            appendLine("8"); appendLine("0")
+            appendLine("7"); appendLine("ROMANS")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("40"); appendLine("5.0")
+            appendLine("1"); appendLine("标注")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.geometry.textEntities.size)
+        val text = model.geometry.textEntities[0]
+        // romans → 衬线提示；15° 倾斜 → skew = -tan(15°)；实体未给 41 → 继承样式 0.8
+        assertEquals(1, text.fontHint)
+        assertEquals(-Math.tan(Math.toRadians(15.0)).toFloat(), text.obliqueSkew, 0.001f)
+        assertEquals(0.8f, text.widthFactor, 0.001f)
+        assertEquals("romans.shx", text.fontFile)
+    }
+
+    @Test
+    fun parsesLineAndEntityCount() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("100.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(4, model.geometry.vertices.size)
+        assertEquals(0f, model.geometry.vertices[0])
+        assertEquals(100f, model.geometry.vertices[2])
+        assertTrue(model.bounds.maxX >= 100f)
+    }
+
+    @Test
+    fun parsesInsertWithTransformAndBlock() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("BLOCKS")
+            appendLine("0"); appendLine("BLOCK")
+            appendLine("2"); appendLine("WIN")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("1.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDBLK")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("INSERT")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("WIN")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("50.0")
+            appendLine("41"); appendLine("2.0")
+            appendLine("42"); appendLine("3.0")
+            appendLine("50"); appendLine("90.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(1, model.inserts.size)
+        val ins = model.inserts[0]
+        assertEquals("WIN", ins.blockName)
+        assertEquals(100f, ins.x, 0.001f)
+        assertEquals(50f, ins.y, 0.001f)
+        assertEquals(2f, ins.scaleX, 0.001f)
+        assertEquals(3f, ins.scaleY, 0.001f)
+        assertEquals(90f, ins.rotation, 0.001f)
+        assertEquals(1, model.blocks.size)
+        assertEquals(1, model.blocks["WIN"]?.model?.entityCount)
+    }
+
+    @Test
+    fun unknownEntity_isSkippedNotFatal() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("5.0")
+            appendLine("21"); appendLine("5.0")
+            appendLine("0"); appendLine("HATCH")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(1, model.skippedCount)
+    }
+
+    @Test
+    fun parsesCrlfLineEndings() {
+        // LibreDWG 的 DXF 输出为 CRLF，值不应带尾部 \r
+        val dxf = buildString {
+            append("0\r\nSECTION\r\n")
+            append("2\r\nENTITIES\r\n")
+            append("0\r\nTEXT\r\n")
+            append("8\r\n墙体\r\n")
+            append("1\r\n中文标注\r\n")
+            append("10\r\n0.0\r\n")
+            append("20\r\n0.0\r\n")
+            append("40\r\n2.5\r\n")
+            append("0\r\nENDSEC\r\n")
+            append("0\r\nEOF\r\n")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals("墙体", model.layers[0].name)
+        assertEquals("中文标注", model.geometry.textEntities[0].content)
+    }
+
+    @Test
+    fun parsesLegacyPolylineWithVerticesAndClosure() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("POLYLINE")
+            appendLine("8"); appendLine("0")
+            appendLine("70"); appendLine("1") // 闭合
+            appendLine("10"); appendLine("0.0") // 头部占位组码，应被丢弃
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("VERTEX")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("VERTEX")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("VERTEX")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("100.0")
+            appendLine("0"); appendLine("SEQEND")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.POLYLINE.code, model.geometry.entityTypes[0])
+        // 3 个顶点 + 闭合回补首点 = 4 点
+        assertEquals(4, model.geometry.entityCounts[0])
+        assertEquals(8, model.geometry.vertices.size)
+        assertEquals(0f, model.geometry.vertices[6])
+        assertEquals(0f, model.geometry.vertices[7])
+    }
+
+    @Test
+    fun parsesEllipsePerimeter() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("ELLIPSE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("100.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("40"); appendLine("0.5")
+            appendLine("41"); appendLine("0.0")
+            appendLine("42"); appendLine("6.283185307")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.ELLIPSE.code, model.geometry.entityTypes[0])
+        assertEquals(40, model.geometry.entityCounts[0])
+        assertEquals(100f, model.bounds.maxX, 1f)
+        assertEquals(50f, model.bounds.maxY, 1f)
+    }
+
+    @Test
+    fun parsesSolidQuad() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("SOLID")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("10.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("12"); appendLine("10.0")
+            appendLine("22"); appendLine("10.0")
+            appendLine("13"); appendLine("0.0")
+            appendLine("23"); appendLine("10.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.SOLID.code, model.geometry.entityTypes[0])
+        // p1,p2,p4,p3 + 回补 p1 = 5 点
+        assertEquals(5, model.geometry.entityCounts[0])
+    }
+
+    @Test
+    fun parsesDimensionAsAnonymousBlockInsert() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("BLOCKS")
+            appendLine("0"); appendLine("BLOCK")
+            appendLine("2"); appendLine("*D1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("5.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDBLK")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("DIMENSION")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("*D1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(1, model.inserts.size)
+        assertEquals("*D1", model.inserts[0].blockName)
+        assertEquals(1, model.blocks["*D1"]?.model?.entityCount)
+    }
+
+    @Test
+    fun parsesMtextMultichunkAndStripsInlineFormat() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("MTEXT")
+            appendLine("8"); appendLine("0")
+            appendLine("3"); appendLine("第一段")
+            appendLine("1"); appendLine("\\P{\\fSimSun;第二段}")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("40"); appendLine("2.5")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.MTEXT.code, model.geometry.entityTypes[0])
+        assertEquals("第一段\n第二段", model.geometry.textEntities[0].content)
+    }
+
+    @Test
+    fun parsesLwpolylineBulgeAsArc() {
+        // (0,0)→(1,0) 凸度 1 = 半圆，圆心 (0.5,0)，逆时针经过 (0.5,-0.5)
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LWPOLYLINE")
+            appendLine("8"); appendLine("0")
+            appendLine("90"); appendLine("2")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("42"); appendLine("1.0")
+            appendLine("10"); appendLine("1.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        // 首末顶点保留，中间为弧采样点
+        assertEquals(38, model.geometry.entityCounts[0])
+        assertEquals(0f, model.geometry.vertices[0], 1e-4f)
+        assertEquals(1f, model.geometry.vertices[74], 1e-4f)
+        // 弧最低点应明显低于弦
+        assertTrue(model.bounds.minY < -0.45f)
+    }
+
+    @Test
+    fun parsesLwpolylineClosedFlag() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LWPOLYLINE")
+            appendLine("8"); appendLine("0")
+            appendLine("90"); appendLine("3")
+            appendLine("70"); appendLine("1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("10.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        // 3 顶点 + 回补首点 = 4 点
+        assertEquals(4, model.geometry.entityCounts[0])
+        assertEquals(0f, model.geometry.vertices[6], 1e-4f)
+        assertEquals(0f, model.geometry.vertices[7], 1e-4f)
+    }
+
+    @Test
+    fun skipsPaperspaceEntities() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("67"); appendLine("1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("5.0")
+            appendLine("21"); appendLine("5.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(0, model.entityCount)
+    }
+
+    @Test
+    fun usesTablesLayerColorNotEntityColor() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("TABLES")
+            appendLine("0"); appendLine("LAYER")
+            appendLine("2"); appendLine("墙体")
+            appendLine("62"); appendLine("5")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("墙体")
+            appendLine("62"); appendLine("1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("5.0")
+            appendLine("21"); appendLine("5.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        // 图层色取 TABLES 的 62=5，实体自身 62=1 只记在实体上
+        assertEquals(5, model.layers[0].colorIndex)
+        assertEquals(1, model.geometry.colorIndices[0])
+    }
+
+    @Test
+    fun parsesLeaderAsPolyline() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LEADER")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("5.0")
+            appendLine("20"); appendLine("5.0")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("5.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.LWPOLYLINE.code, model.geometry.entityTypes[0])
+        assertEquals(3, model.geometry.entityCounts[0])
+        assertEquals(10f, model.bounds.maxX, 1e-4f)
+    }
+
+    @Test
+    fun insertPlaceholderDoesNotPolluteBounds() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("100.0")
+            appendLine("11"); appendLine("200.0")
+            appendLine("21"); appendLine("200.0")
+            appendLine("0"); appendLine("DIMENSION")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("*D99")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(2, model.entityCount)
+        // DIMENSION 占位 (0,0) 不应把边界拉到原点
+        assertEquals(100f, model.bounds.minX, 1e-4f)
+        assertEquals(100f, model.bounds.minY, 1e-4f)
+    }
+
+    @Test
+    fun expandsMinserGridInsert() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("BLOCKS")
+            appendLine("0"); appendLine("BLOCK")
+            appendLine("2"); appendLine("WIN")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("1.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDBLK")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("INSERT")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("WIN")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("100.0")
+            appendLine("70"); appendLine("2")
+            appendLine("71"); appendLine("2")
+            appendLine("44"); appendLine("10.0")
+            appendLine("45"); appendLine("20.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.inserts.size)
+        assertEquals(2, model.inserts[0].rows)
+        assertEquals(2, model.inserts[0].cols)
+        // 2 行 × 2 列展开为 4 个实体，行距 10 沿 Y、列距 20 沿 X
+        val expanded = BlockExpander.expand(model)
+        assertEquals(4, expanded.entityCount)
+        val xs = mutableListOf<Float>()
+        val ys = mutableListOf<Float>()
+        for (e in 0 until expanded.entityCount) {
+            val off = expanded.geometry.entityOffsets[e]
+            xs.add(expanded.geometry.vertices[off])
+            ys.add(expanded.geometry.vertices[off + 1])
+        }
+        assertTrue(xs.contains(100f)); assertTrue(xs.contains(120f))
+        assertTrue(ys.contains(100f)); assertTrue(ys.contains(110f))
+    }
+
+    @Test
+    fun mirrorsNegativeExtrusion() {
+        // 法向 (0,0,-1)：OCS→WCS 镜像 X
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("10.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("210"); appendLine("0.0")
+            appendLine("220"); appendLine("0.0")
+            appendLine("230"); appendLine("-1.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        assertEquals(0f, model.geometry.vertices[0], 1e-4f)
+        assertEquals(-10f, model.geometry.vertices[2], 1e-4f)
+    }
+
+    @Test
+    fun parsesHatchPolylinePathOutline() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("HATCH")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("SOLID")
+            appendLine("70"); appendLine("1")
+            appendLine("91"); appendLine("1")
+            appendLine("92"); appendLine("2")
+            appendLine("72"); appendLine("0")
+            appendLine("73"); appendLine("1")
+            appendLine("93"); appendLine("3")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("10.0")
+            appendLine("97"); appendLine("0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        // 描边折线 + 1 个填充三角形（3 顶点闭合环）
+        assertEquals(2, model.entityCount)
+        assertEquals(EntityType.LWPOLYLINE.code, model.geometry.entityTypes[0])
+        assertEquals(EntityType.SOLID.code, model.geometry.entityTypes[1])
+        // 3 顶点 + 闭合回补 = 4 点
+        assertEquals(4, model.geometry.entityCounts[0])
+        // 填充实体：p1,p2,p4,p3 四点
+        assertEquals(4, model.geometry.entityCounts[1])
+    }
+
+    @Test
+    fun fillsClosedEdgePathAsSolid() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("HATCH")
+            appendLine("8"); appendLine("0")
+            appendLine("91"); appendLine("1")
+            appendLine("92"); appendLine("0")
+            appendLine("93"); appendLine("3")
+            appendLine("72"); appendLine("1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("10.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("72"); appendLine("1")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("10.0")
+            appendLine("21"); appendLine("10.0")
+            appendLine("72"); appendLine("1")
+            appendLine("10"); appendLine("10.0")
+            appendLine("20"); appendLine("10.0")
+            appendLine("11"); appendLine("0.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        // 3 条直线边 + 1 个填充三角形
+        assertEquals(4, model.entityCount)
+        assertEquals(3, model.geometry.entityTypes.count { it == EntityType.LINE.code })
+        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.SOLID.code })
+    }
+
+    @Test
+    fun fillsClosedPathWithRepeatedFirstVertex() {
+        // 闭合环同时重复首点（部分导出器会这样写）：去重后仍应填充
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("HATCH")
+            appendLine("8"); appendLine("0")
+            appendLine("91"); appendLine("1")
+            appendLine("92"); appendLine("16")
+            appendLine("72"); appendLine("1")
+            appendLine("73"); appendLine("1")
+            appendLine("93"); appendLine("4")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("80.0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.SOLID.code })
+    }
+
+    @Test
+    fun parsesHatchArcEdgeOutline() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("HATCH")
+            appendLine("8"); appendLine("0")
+            appendLine("91"); appendLine("1")
+            appendLine("92"); appendLine("0")
+            appendLine("93"); appendLine("1")
+            appendLine("72"); appendLine("2")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("40"); appendLine("5.0")
+            appendLine("50"); appendLine("0.0")
+            appendLine("51"); appendLine("90.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.entityCount)
+        // 0°→90° 圆弧拍平：(5,0) 到 (0,5)
+        assertEquals(5f, model.bounds.maxX, 0.05f)
+        assertEquals(5f, model.bounds.maxY, 0.05f)
+    }
+
+    @Test
+    fun clipsXlineToBoundsWithoutPolluting() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("100.0")
+            appendLine("11"); appendLine("200.0")
+            appendLine("21"); appendLine("200.0")
+            appendLine("0"); appendLine("XLINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("150.0")
+            appendLine("20"); appendLine("150.0")
+            appendLine("11"); appendLine("1.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(2, model.entityCount)
+        // 无限线被裁剪进外扩边界盒，且不污染 fit 边界
+        assertEquals(100f, model.bounds.minX, 1e-4f)
+        assertEquals(200f, model.bounds.maxX, 1e-4f)
+        val off = model.geometry.entityOffsets[1]
+        val x1 = model.geometry.vertices[off]
+        val x2 = model.geometry.vertices[off + 2]
+        assertTrue(x1 in 89f..211f)
+        assertTrue(x2 in 89f..211f)
+        assertTrue(x1 < x2)
+    }
+
+    @Test
+    fun parsesInsertAttribsForBom() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("INSERT")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("门")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("ATTRIB")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("名称")
+            appendLine("1"); appendLine("双开门")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("40"); appendLine("5.0")
+            appendLine("0"); appendLine("ATTRIB")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("宽度")
+            appendLine("1"); appendLine("2400")
+            appendLine("0"); appendLine("SEQEND")
+            appendLine("8"); appendLine("0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.inserts.size)
+        val attribs = model.inserts[0].attribs
+        assertEquals(2, attribs.size)
+        assertEquals("名称" to "双开门", attribs[0].tag to attribs[0].value)
+        assertEquals("宽度" to "2400", attribs[1].tag to attribs[1].value)
+        assertEquals(5f, attribs[0].height, 1e-4f)
+    }
+}
