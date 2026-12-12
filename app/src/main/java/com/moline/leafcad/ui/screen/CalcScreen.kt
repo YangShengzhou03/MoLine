@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -191,7 +192,7 @@ internal fun ExprSection(measureDecimals: Int) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = LeafRadius.Control,
-                colors = LeafFieldColors(),
+                colors = leafFieldColors(),
                 placeholder = { Text(stringResource(R.string.calc_expr_hint)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             )
@@ -345,7 +346,7 @@ internal fun ConvertSection(measureDecimals: Int) {
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = LeafRadius.Control,
-                colors = LeafFieldColors(),
+                colors = leafFieldColors(),
                 placeholder = { Text(stringResource(R.string.calc_value)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
@@ -550,7 +551,7 @@ private fun InverseForm(measureDecimals: Int) {
 
 @Composable
 internal fun GeoSection(measureDecimals: Int) {
-    var mode by remember { mutableStateOf(0) }
+    var mode by remember { mutableIntStateOf(0) }
 
     LeafGroupCard {
         Column(modifier = Modifier.padding(LeafSpacing.CardInner)) {
@@ -600,13 +601,12 @@ private fun TriangleForm(measureDecimals: Int) {
             rows += stringResource(R.string.calc_geo_third_side) + " " + formatNumber(it, measureDecimals)
         }
     }
-    val sidesValid = av != null && bv != null && cv != null
-    val area = if (sidesValid && av != null && bv != null && cv != null) {
+    val area = if (av != null && bv != null && cv != null) {
         CalcEngine.triangleArea(av, bv, cv)
     } else {
         null
     }
-    if (sidesValid && av != null && bv != null && cv != null) {
+    if (av != null && bv != null && cv != null) {
         CalcEngine.angleBySides(av, bv, cv)?.let {
             rows += stringResource(R.string.calc_geo_angle_a) + " " + formatNumber(it, measureDecimals) + "°"
         }
@@ -663,7 +663,7 @@ private fun CircleForm(measureDecimals: Int) {
 
 @Composable
 private fun SteelForm(measureDecimals: Int) {
-    var type by remember { mutableStateOf(0) }
+    var type by remember { mutableIntStateOf(0) }
     var diameter by remember { mutableStateOf("") }
     var outer by remember { mutableStateOf("") }
     var wall by remember { mutableStateOf("") }
@@ -816,7 +816,7 @@ private fun KindChip(@androidx.annotation.StringRes labelRes: Int, selected: Boo
 }
 
 @Composable
-private fun LeafFieldColors() = OutlinedTextFieldDefaults.colors(
+private fun leafFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = MaterialTheme.colorScheme.primary,
     unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = LeafAlpha.Strong),
 )
@@ -834,7 +834,7 @@ private fun NumberField(
         modifier = modifier,
         singleLine = true,
         shape = LeafRadius.Control,
-        colors = LeafFieldColors(),
+        colors = leafFieldColors(),
         placeholder = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )

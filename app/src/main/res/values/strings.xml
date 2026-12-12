@@ -28,7 +28,6 @@
     <string name="cancel">取消</string>
     <string name="confirm">确定</string>
 
-    <string name="measure_length">长度</string>
     <string name="measure_clear">清除</string>
     <string name="measure_done">完成</string>
 
@@ -81,7 +80,6 @@
 
     <string name="measure_undo">撤销</string>
     <string name="measure_inspect">属性</string>
-    <string name="measure_diameter">直径</string>
 
     <string name="measure_hint_length">点击两个端点，直接测出两点间距离</string>
     <string name="measure_hint_diameter">点击圆或椭圆，自动识别并显示直径</string>
@@ -316,10 +314,6 @@
     <string name="search_result_count">找到 %1$d 个结果</string>
     <string name="more_tagline">执墨线 · 观万象</string>
 
-    <string name="record_share">分享原文件</string>
-    <string name="record_remove">从记录中移除</string>
-    <string name="record_removed">已从记录中移除</string>
-
     <string name="select_all">全选</string>
     <string name="selected_count">已选 %1$d 项</string>
     <string name="batch_remove">删除</string>
@@ -423,7 +417,6 @@
 
     <!-- 快速模式（大图纸自动降载） -->
     <string name="fast_mode">快速模式</string>
-    <string name="fast_mode_hint">图纸较大，已启用快速模式以保证流畅</string>
 
     <!-- 纸张出图（选纸张 / 比例） -->
     <string name="action_plot">纸张出图</string>
@@ -443,7 +436,6 @@
     <string name="compare_hide">隐藏对比</string>
     <string name="compare_clear">关闭对比</string>
     <string name="compare_indicator">对比：%1$s</string>
-    <string name="compare_empty_hint">选择另一张 DWG / DXF 图纸进行对比</string>
 
     <!-- 字体替换 -->
     <string name="settings_font_title">字体替换</string>

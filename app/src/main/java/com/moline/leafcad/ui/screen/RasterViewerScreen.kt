@@ -37,6 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -156,9 +158,9 @@ private fun InfoBadge(text: String, modifier: Modifier = Modifier) {
      */
 @Composable
 private fun ZoomableImage(bitmap: Bitmap) {
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var rotation by remember { mutableStateOf(0f) }
+    var rotation by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -255,7 +257,7 @@ private fun PdfContent(file: File) {
         return
     }
 
-    var pageIndex by remember(file) { mutableStateOf(0) }
+    var pageIndex by remember(file) { mutableIntStateOf(0) }
     var loading by remember(file, pageIndex) { mutableStateOf(true) }
     val page = produceState<Bitmap?>(null, pageIndex, pdf) {
         loading = true

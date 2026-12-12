@@ -73,6 +73,7 @@ import com.moline.leafcad.ui.theme.LeafSpacing
  */
 @Composable
 fun HomeScreen(
+    modifier: Modifier = Modifier,
     recents: List<DrawingRecord>,
     favorites: List<DrawingRecord>,
     client: ParserClient,
@@ -84,7 +85,6 @@ fun HomeScreen(
     onBatchExportPdf: (List<DrawingRecord>) -> Unit = {},
     /** 多选模式进入/退出回调：宿主据此隐藏底部导航栏。 */
     onSelectionModeChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     var feed by rememberSaveable { mutableStateOf(FeedTab.RECENT) }
     var formatFilter by rememberSaveable { mutableStateOf<String?>(null) }

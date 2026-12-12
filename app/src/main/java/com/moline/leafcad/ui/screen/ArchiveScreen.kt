@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.zip.ZipFile
 
 /** 压缩包内可打开条目。 */
@@ -220,6 +221,6 @@ private fun formatSize(size: Long): String {
     if (size <= 0) return ""
     if (size < 1024) return "$size B"
     val kb = size / 1024.0
-    if (kb < 1024) return String.format("%.0f KB", kb)
-    return String.format("%.1f MB", kb / 1024.0)
+    if (kb < 1024) return String.format(Locale.US, "%.0f KB", kb)
+    return String.format(Locale.US, "%.1f MB", kb / 1024.0)
 }

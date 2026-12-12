@@ -25,12 +25,12 @@ import com.moline.leafcad.core.Layer
 /** 图层列表面板：显示图层名、实体数量与可见性开关，可滚动并关闭。 */
 @Composable
 fun LayerPanel(
+    modifier: Modifier = Modifier,
     layers: List<Layer>,
     hiddenLayers: Set<Int>,
     entityCounts: IntArray = IntArray(0),
     onToggle: (Int, Boolean) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(

@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -302,22 +303,22 @@ private fun LeafApp(
     var model by remember { mutableStateOf<DrawingModel?>(null) }
     var loading by remember { mutableStateOf(false) }
     // 加载进度百分比（0-100）：复制阶段为真实字节进度，解析阶段为时间推算的预估进度
-    var loadProgress by remember { mutableStateOf(0) }
+    var loadProgress by remember { mutableIntStateOf(0) }
     var openFailed by remember { mutableStateOf(false) }
     var currentUri by remember { mutableStateOf<Uri?>(null) }
     var currentName by remember { mutableStateOf<String?>(null) }
     var parseJob by remember { mutableStateOf<Job?>(null) }
     var records by remember { mutableStateOf(repo.all()) }
     var measureUnit by remember { mutableStateOf(settings.measureUnit) }
-    var exportFactor by remember { mutableStateOf(settings.exportFactor) }
+    var exportFactor by remember { mutableIntStateOf(settings.exportFactor) }
     // 首页多选模式：操作栏替换底部导航
     var homeSelecting by remember { mutableStateOf(false) }
     // 搜索历史（持久化于 SettingsRepository，这里仅镜像刷新 UI）
     var searchHistory by remember { mutableStateOf(settings.searchHistory) }
     var showGrid by remember { mutableStateOf(settings.showGrid) }
     var lineWidths by remember { mutableStateOf(settings.lineWidths) }
-    var textScale by remember { mutableStateOf(settings.textScale) }
-    var measureDecimals by remember { mutableStateOf(settings.measureDecimals) }
+    var textScale by remember { mutableIntStateOf(settings.textScale) }
+    var measureDecimals by remember { mutableIntStateOf(settings.measureDecimals) }
     var snapEnabled by remember { mutableStateOf(settings.snapEnabled) }
     // 字体替换：源字体名 → 目标（系统字族或已导入字体文件）
     val fontStore = remember { FontStore(context) }

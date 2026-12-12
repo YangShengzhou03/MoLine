@@ -74,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -150,6 +151,7 @@ private fun detectFastMode(m: DrawingModel): Boolean {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewerScreen(
+    modifier: Modifier = Modifier,
     model: DrawingModel?,
     loading: Boolean,
     loadProgress: Int,
@@ -203,7 +205,6 @@ fun ViewerScreen(
     onExportCsv: (String) -> Unit,
     /** 测量报告 PDF 字节导出。 */
     onExportReportPdf: (ByteArray) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -218,11 +219,11 @@ fun ViewerScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<HitTester.PickResult?>(null) }
     // 实时缩放百分比（相对适应屏幕基准），渲染线程回调
-    var zoomPercent by remember { mutableStateOf(100) }
+    var zoomPercent by remember { mutableIntStateOf(100) }
     // 快速模式：大图纸 / 内存吃紧时自动开启（上层据此显示提示胶囊）
     var fastMode by remember { mutableStateOf(false) }
     // 布局页签：0 = 模型空间，1..n = PaperSpace 布局
-    var layoutIndex by remember { mutableStateOf(0) }
+    var layoutIndex by remember { mutableIntStateOf(0) }
     // 批注模式与绘制状态
     var annotateActive by remember { mutableStateOf(false) }
     var annotateTool by remember { mutableStateOf(AnnotateTool.NONE) }
@@ -237,7 +238,7 @@ fun ViewerScreen(
     // 纸张出图
     var showPlot by remember { mutableStateOf(false) }
     var plotPaper by remember { mutableStateOf(PaperExporter.PaperSize.A4) }
-    var plotScale by remember { mutableStateOf(100) }
+    var plotScale by remember { mutableIntStateOf(100) }
     var plotLandscape by remember { mutableStateOf(false) }
     // 块属性 BOM（属性明细表）
     var showBom by remember { mutableStateOf(false) }

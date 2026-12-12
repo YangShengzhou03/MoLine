@@ -28,7 +28,6 @@
     <string name="cancel">Cancel</string>
     <string name="confirm">OK</string>
 
-    <string name="measure_length">Length</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_done">Done</string>
 
@@ -81,7 +80,6 @@
 
     <string name="measure_undo">Undo</string>
     <string name="measure_inspect">Inspect</string>
-    <string name="measure_diameter">Diameter</string>
 
     <string name="measure_hint_length">Tap two endpoints to measure the distance between them directly</string>
     <string name="measure_hint_diameter">Tap a circle or ellipse to detect and display its diameter</string>
@@ -316,10 +314,6 @@
     <string name="search_result_count">%1$d results found</string>
     <string name="more_tagline">Ink for the line · Observe all things</string>
 
-    <string name="record_share">Share Original File</string>
-    <string name="record_remove">Remove from Records</string>
-    <string name="record_removed">Removed from records</string>
-
     <string name="select_all">Select All</string>
     <string name="selected_count">%1$d selected</string>
     <string name="batch_remove">Delete</string>
@@ -423,7 +417,6 @@
 
     <!-- Fast mode (automatic load reduction for large drawings) -->
     <string name="fast_mode">Fast Mode</string>
-    <string name="fast_mode_hint">This drawing is large, so Fast Mode was enabled to keep it smooth</string>
 
     <!-- Paper plot export (choose paper / scale) -->
     <string name="action_plot">Plot to Paper</string>
@@ -443,7 +436,6 @@
     <string name="compare_hide">Hide Comparison</string>
     <string name="compare_clear">Close Comparison</string>
     <string name="compare_indicator">Compare: %1$s</string>
-    <string name="compare_empty_hint">Pick another DWG / DXF drawing to compare</string>
 
     <!-- Font substitution -->
     <string name="settings_font_title">Font Substitution</string>
