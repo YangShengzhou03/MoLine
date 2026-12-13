@@ -245,15 +245,15 @@ private val SYSTEM_TYPEFACES = setOf(
 /**
  * 内置 SHX 字体默认映射：源 SHX 名（大写）→ 系统字族或打包的内置符号字体。
  * 参考项目 HiCAD 的 SHX 笔画字形未随仓库提供，且 Android 无法运行其 Node 笔画解析器，
- * 故符号类 SHX 用打包的符号 TTF 近似、文字类 SHX 用可读的系统字族（含中文）。
- * 用户在设置页自定义的映射优先于此表。
+ * 故符号类 SHX 用打包的符号 TTF 近似；西文工程字体用窄长字族（贴近单线体），
+ * 中文字体类用含中文的无衬线字族；用户在设置页自定义的映射优先于此表。
  */
 private val DEFAULT_FONT_MAP = mapOf(
-    "TXT.SHX" to "sans-serif",
-    "SIMPLEX.SHX" to "sans-serif",
-    "ISOCPEUR.SHX" to "sans-serif",
-    "ISOCP.SHX" to "sans-serif",
-    "GBENOR.SHX" to "sans-serif",
+    "TXT.SHX" to "sans-serif-condensed",
+    "SIMPLEX.SHX" to "sans-serif-condensed",
+    "ISOCPEUR.SHX" to "sans-serif-condensed",
+    "ISOCP.SHX" to "sans-serif-condensed",
+    "GBENOR.SHX" to "sans-serif-condensed",
     "GBCBIG.SHX" to "sans-serif",
     "HZTXT.SHX" to "sans-serif",
     "MONOTXT.SHX" to "monospace",

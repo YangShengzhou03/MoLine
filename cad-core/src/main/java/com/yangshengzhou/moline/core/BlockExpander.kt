@@ -184,6 +184,7 @@ object BlockExpander {
                             fitWidth = t.fitWidth * textScale,
                             obliqueSkew = t.obliqueSkew,
                             fontHint = t.fontHint,
+                            fontFile = t.fontFile,
                         ),
                     )
                 }

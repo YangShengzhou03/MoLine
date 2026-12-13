@@ -471,7 +471,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             textPaint.typeface = resolveTypeface(text) ?: when (text.fontHint) {
                 1 -> SERIF_TYPEFACE
                 2 -> SERIF_ITALIC_TYPEFACE
-                else -> null
+                else -> FALLBACK_TEXT_TYPEFACE
             }
             textPaint.textSkewX = text.obliqueSkew
             textPaint.textAlign = when (text.align) {
@@ -482,11 +482,13 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             // FIT/ALIGNED 拉伸：按两点距与实际字宽之比水平缩放；普通文字用字宽因子
             // （先复位缩放再测量，避免上一实体残留的 textScaleX 影响测宽）
             textPaint.textScaleX = 1f
+            // 宽度因子缺失（0）按 1 处理；拉伸比限制在 0.25~4，避免异常值把文字拉成条带
+            val widthFactor = if (text.widthFactor > 0f) text.widthFactor else 1f
             val stretch: Float = if (text.fitWidth > 0f) {
                 val measured = textPaint.measureText(lines.firstOrNull() ?: "")
-                if (measured > 0f) (text.fitWidth * scale / measured).coerceIn(0.05f, 100f) else 1f
+                if (measured > 0f) (text.fitWidth * scale / measured).coerceIn(0.25f, 4f) else 1f
             } else {
-                text.widthFactor.coerceIn(0.1f, 10f)
+                widthFactor.coerceIn(0.25f, 4f)
             }
             textPaint.textScaleX = stretch
             val rotDeg = -Math.toDegrees(text.rotation.toDouble()).toFloat()
@@ -814,6 +816,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         /** STYLE 表 roman/serif 系字体映射的衬线字族（懒加载，主线程外只读）。 */
         private val SERIF_TYPEFACE = Typeface.create("serif", Typeface.NORMAL)
         private val SERIF_ITALIC_TYPEFACE = Typeface.create("serif", Typeface.ITALIC)
+
+        /** 未指定字体时的兜底：窄长无衬线，贴近 CAD 单线工程字体观感（中文由系统 CJK 回退）。 */
+        private val FALLBACK_TEXT_TYPEFACE = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
 
         /** 标准 ACI 调色板：1-9 基准色，10-249 按 24 色相 × 明度/饱和度档位，250-255 灰阶（白底导出用）。 */
         private val ACI: IntArray = buildAciPalette()

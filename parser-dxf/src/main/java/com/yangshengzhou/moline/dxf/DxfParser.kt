@@ -451,7 +451,7 @@ class DxfParser(private val text: String) {
                 val p = oPoint(x, y)
                 b.addText(
                     EntityType.MTEXT, layer, color, stripMtextFormat(raw),
-                    p[0], p[1], h, oRot(rot), attach.mod(3), rec.float(41) ?: st?.widthFactor ?: 1f,
+                    p[0], p[1], h, oRot(rot), attach.mod(3), st?.widthFactor ?: 1f,
                     verticalAlign = when (attach / 3) { 0 -> 3; 1 -> 2; else -> 1 },
                     obliqueSkew = st?.obliqueSkew ?: 0f,
                     fontHint = st?.fontHint ?: 0,
