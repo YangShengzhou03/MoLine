@@ -3,6 +3,7 @@ package com.yangshengzhou.moline.engine
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.yangshengzhou.moline.core.DrawingModel
 import java.io.ByteArrayOutputStream
@@ -49,6 +50,8 @@ object PaperExporter {
         hidden: Set<Int>,
         annotations: AnnotationLayer? = null,
         landscape: Boolean = false,
+        fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
     ): Bitmap? {
         val pageMm = pageSizeMm(paper, landscape)
         val pxPerMm = dpi / 25.4f
@@ -69,6 +72,8 @@ object PaperExporter {
             val vm = paperViewMatrix(pageMm.first, pageMm.second, pxPerMm, scale, centerX, centerY)
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            pipeline.fontResolver = fontResolver
+            pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
             pipeline.annotations = annotations
@@ -94,12 +99,14 @@ object PaperExporter {
         hidden: Set<Int>,
         annotations: AnnotationLayer? = null,
         landscape: Boolean = false,
+        fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
     ): ByteArray? {
         val pageMm = pageSizeMm(paper, landscape)
         val pageW = (pageMm.first * POINTS_PER_MM).toInt().coerceAtLeast(1)
         val pageH = (pageMm.second * POINTS_PER_MM).toInt().coerceAtLeast(1)
+        val doc = PdfDocument()
         return try {
-            val doc = PdfDocument()
             val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, 1).create())
             val canvas = page.canvas
             canvas.drawColor(Color.WHITE)
@@ -109,6 +116,8 @@ object PaperExporter {
             val vm = paperViewMatrix(pageMm.first, pageMm.second, 1f, scale, centerX, centerY)
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            pipeline.fontResolver = fontResolver
+            pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
             pipeline.annotations = annotations
@@ -117,12 +126,13 @@ object PaperExporter {
             doc.finishPage(page)
             val out = ByteArrayOutputStream()
             doc.writeTo(out)
-            doc.close()
             out.toByteArray()
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: Exception) {
             null
+        } finally {
+            runCatching { doc.close() }
         }
     }
 

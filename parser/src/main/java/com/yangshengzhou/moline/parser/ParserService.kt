@@ -78,16 +78,26 @@ class ParserService : Service() {
                 return
             }
             val elapsedMs = (System.nanoTime() - start) / 1_000_000L
+            // 新解析落在 lcg 缓存路径上，回传 keep，否则主进程读后误删会导致缓存永不命中
+            val cached = cache != null
             val out = cache ?: File(cacheDir, "parse_${System.currentTimeMillis()}.lcg")
             // 先写临时文件再改名，避免主进程读到写了一半的结果
             val tmp = File(out.parentFile, out.name + ".tmp")
-            LcgFormat.write(tmp, model)
-            if (!tmp.renameTo(out)) {
+            try {
+                LcgFormat.write(tmp, model)
+                if (!tmp.renameTo(out)) {
+                    tmp.delete()
+                    out.delete()
+                    LcgFormat.write(out, model)
+                }
+            } catch (t: Throwable) {
+                // 写盘失败不留半截文件，否则坏缓存会被后续命中
                 tmp.delete()
-                LcgFormat.write(out, model)
+                out.delete()
+                throw t
             }
             Log.i(TAG, "wrote ${out.length()} bytes, ${model.entityCount} entities")
-            reply(msg, true, out.absolutePath, null, format, elapsedMs)
+            reply(msg, true, out.absolutePath, null, format, elapsedMs, keep = cached)
         } catch (t: Throwable) {
             Log.e(TAG, "parse crashed", t)
             reply(msg, false, null, t.message ?: "crash", "", 0L)
@@ -150,7 +160,10 @@ class ParserService : Service() {
         val key = "${src.absolutePath}|${src.length()}|${src.lastModified()}|${LcgFormat.VERSION}"
         val hex = MessageDigest.getInstance("MD5").digest(key.toByteArray())
             .joinToString("") { String.format("%02x", it.toInt() and 0xff) }
-        return File(File(cacheDir, "lcg"), "c_$hex.lcg")
+        val dir = File(cacheDir, "lcg")
+        // 缓存目录可能被系统或用户清除应用缓存删除，FileOutputStream 不会自动建目录
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "c_$hex.lcg")
     }
 
     private fun cleanupStale() {

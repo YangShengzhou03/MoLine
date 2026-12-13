@@ -23,6 +23,7 @@ object ExportRenderer {
         hidden: Set<Int>,
         annotations: AnnotationLayer? = null,
         fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
         textScaleFactor: Float = 1f,
         fullDetail: Boolean = true,
     ): Bitmap? {
@@ -39,6 +40,7 @@ object ExportRenderer {
             // 缩略图等小尺寸预览仍走 LOD，避免全量绘制拖慢列表
             pipeline.exportMode = fullDetail
             pipeline.fontResolver = fontResolver
+            pipeline.fallbackTypeface = fallbackTypeface
             pipeline.textScaleFactor = textScaleFactor
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)

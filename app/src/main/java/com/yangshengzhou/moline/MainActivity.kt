@@ -235,34 +235,27 @@ private fun blankDrawingModel(): DrawingModel = DrawingModel(
     stats = ParseStats(format = "NEW", durationMs = 0, supportedCount = 0, skippedCount = 0),
 )
 
-/** Android 内置字族名：作为字体替换目标时直接 create，其余视为已导入字体文件名。 */
-private val SYSTEM_TYPEFACES = setOf(
-    "default", "serif", "sans-serif", "sans-serif-light", "sans-serif-condensed",
-    "sans-serif-thin", "sans-serif-medium", "sans-serif-black", "serif-monospace",
-    "casual", "cursive", "monospace",
-)
-
 /**
- * 内置 SHX 字体默认映射：源 SHX 名（大写）→ 系统字族或打包的内置符号字体。
+ * 内置 SHX 字体默认映射：源 SHX 名（大写）→ 打包字体文件名。
  * 参考项目 HiCAD 的 SHX 笔画字形未随仓库提供，且 Android 无法运行其 Node 笔画解析器，
- * 故符号类 SHX 用打包的符号 TTF 近似；西文工程字体用窄长字族（贴近单线体），
- * 中文字体类用含中文的无衬线字族；用户在设置页自定义的映射优先于此表。
+ * 故符号类 SHX 用打包的符号 TTF；西文与中文工程字体统一用打包的中文字体（仿宋），
+ * 全部来自 APK 内置字体，不使用系统字族（ADR-041）。用户在设置页自定义的映射优先于此表。
  */
 private val DEFAULT_FONT_MAP = mapOf(
-    "TXT.SHX" to "sans-serif-condensed",
-    "SIMPLEX.SHX" to "sans-serif-condensed",
-    "ISOCPEUR.SHX" to "sans-serif-condensed",
-    "ISOCP.SHX" to "sans-serif-condensed",
-    "GBENOR.SHX" to "sans-serif-condensed",
-    "GBCBIG.SHX" to "sans-serif",
-    "HZTXT.SHX" to "sans-serif",
-    "MONOTXT.SHX" to "monospace",
-    "ROMANS.SHX" to "serif",
-    "ROMAND.SHX" to "serif",
-    "ROMANC.SHX" to "serif",
-    "ROMANT.SHX" to "serif",
-    "ITALICC.SHX" to "serif",
-    "ITALICT.SHX" to "serif",
+    "TXT.SHX" to "simfang.ttf",
+    "SIMPLEX.SHX" to "simfang.ttf",
+    "ISOCPEUR.SHX" to "simfang.ttf",
+    "ISOCP.SHX" to "simfang.ttf",
+    "GBENOR.SHX" to "simfang.ttf",
+    "GBCBIG.SHX" to "simfang.ttf",
+    "HZTXT.SHX" to "simfang.ttf",
+    "MONOTXT.SHX" to "simfang.ttf",
+    "ROMANS.SHX" to "simfang.ttf",
+    "ROMAND.SHX" to "simfang.ttf",
+    "ROMANC.SHX" to "simfang.ttf",
+    "ROMANT.SHX" to "simfang.ttf",
+    "ITALICC.SHX" to "simfang.ttf",
+    "ITALICT.SHX" to "simfang.ttf",
     "LTYPSHP.SHX" to "symbol_iso.ttf",
     "SYMISO.SHX" to "symbol_iso.ttf",
     "SYMASME.SHX" to "symbol_asme.ttf",
@@ -271,23 +264,18 @@ private val DEFAULT_FONT_MAP = mapOf(
     "MOSTAMP.SHX" to "PviewSymbol.ttf",
 )
 
-/** 构建字体替换解析器：源字体名 → 目标 Typeface；未映射或无源字体名返回 null。 */
+/** 构建字体替换解析器：源字体名 → 目标 Typeface；未映射或无源字体名回退到打包默认字体。 */
 private fun buildFontResolver(
     store: FontStore,
     fontMap: Map<String, String>,
 ): (String) -> Typeface? = { file ->
     val key = file.trim().uppercase()
     val target = (fontMap[key] ?: DEFAULT_FONT_MAP[key])?.trim().orEmpty()
-    if (target.isEmpty()) null else resolveFontTarget(store, target)
+    if (target.isEmpty()) store.defaultTypeface() else resolveFontTarget(store, target) ?: store.defaultTypeface()
 }
 
-/** 解析替换目标：内置字族直接 create，否则按已导入字体文件名读取。 */
-private fun resolveFontTarget(store: FontStore, target: String): Typeface? =
-    if (SYSTEM_TYPEFACES.contains(target.lowercase())) {
-        runCatching { Typeface.create(target, Typeface.NORMAL) }.getOrNull()
-    } else {
-        store.typeface(target)
-    }
+/** 解析替换目标：按字体文件名读取（内置或已导入），不使用系统字族。 */
+private fun resolveFontTarget(store: FontStore, target: String): Typeface? = store.typeface(target)
 
 @Composable
 private fun LeafApp(
@@ -337,8 +325,10 @@ private fun LeafApp(
     val fontStore = remember { FontStore(context) }
     var fontMap by remember { mutableStateOf(settings.fontMap) }
     var importedFonts by remember { mutableStateOf(fontStore.fonts()) }
-    // 字体替换解析器：源字体名（大写）→ 设置映射 → 系统字族 / 已导入字体文件
+    // 字体替换解析器：源字体名（大写）→ 设置映射 → 打包字体
     val fontResolver = remember(fontMap, importedFonts) { buildFontResolver(fontStore, fontMap) }
+    // 无字体命中时的兜底字体（打包仿宋，避免落到系统字族）
+    val fallbackTypeface = remember { fontStore.defaultTypeface() }
     // 图纸对比：第二张图纸（叠加对比用，不改变当前打开的图纸与页面）
     var compareModel by remember { mutableStateOf<DrawingModel?>(null) }
     var compareName by remember { mutableStateOf<String?>(null) }
@@ -772,7 +762,10 @@ private fun LeafApp(
                     if (source == null) { fail++; continue }
                     val model = parserClient.parse(source.absolutePath)
                     if (model == null) { fail++; continue }
-                    val bytes = PdfExporter.export(model, emptySet(), fontResolver = fontResolver)
+                    val bytes = PdfExporter.export(
+                        model, emptySet(),
+                        fontResolver = fontResolver, fallbackTypeface = fallbackTypeface,
+                    )
                     if (bytes == null) { fail++; continue }
                     val docUri = runCatching {
                         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -884,6 +877,7 @@ private fun LeafApp(
                         lineWidths = lineWidths,
                         textScale = when (textScale) { 1 -> 1f; 2 -> 1.4f; else -> 1.8f },
                         fontResolver = fontResolver,
+                        fallbackTypeface = fallbackTypeface,
                         measureDecimals = measureDecimals,
                         snapEnabled = snapEnabled,
                         onSnapEnabledChange = {

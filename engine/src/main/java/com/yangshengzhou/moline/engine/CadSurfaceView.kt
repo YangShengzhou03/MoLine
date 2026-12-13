@@ -155,6 +155,12 @@ class CadSurfaceView @JvmOverloads constructor(
         requestRender()
     }
 
+    /** 无字体命中时的兜底字体（打包字体，不用系统字族）。 */
+    fun setFallbackTypeface(typeface: Typeface?) {
+        renderPipeline.fallbackTypeface = typeface
+        requestRender()
+    }
+
     /** 渲染选项：网格开关 / 线宽开关 / 文字倍率，下一帧生效。 */
     fun setDrawOptions(gridVisible: Boolean, lineWidths: Boolean, textScale: Float) {
         renderPipeline.gridVisible = gridVisible

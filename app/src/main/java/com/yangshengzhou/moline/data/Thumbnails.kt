@@ -3,6 +3,7 @@ package com.yangshengzhou.moline.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.net.Uri
 import android.util.LruCache
 import com.yangshengzhou.moline.engine.ThumbnailRenderer
@@ -21,6 +22,7 @@ import java.io.File
 object Thumbnails {
     private const val DIR = "thumbs"
     private const val MAX_MEM_BYTES = 8 * 1024 * 1024
+    private const val MAX_DISK_BYTES = 64L * 1024 * 1024
 
     // 按字节计量，避免固定条目数在大屏/多图纸下内存失控
     private val mem = object : LruCache<String, Bitmap>(MAX_MEM_BYTES) {
@@ -30,11 +32,21 @@ object Thumbnails {
 
     fun getCached(uri: String): Bitmap? = mem.get(key(uri))
 
-    suspend fun load(context: Context, client: ParserClient, uri: String): Bitmap? {
+    /** 打包默认字体：缩略图等无字体下发场景的兜底，避免落到系统字族。 */
+    fun defaultTypeface(context: Context): Typeface? = runCatching {
+        Typeface.createFromAsset(context.assets, "fonts/${FontStore.DEFAULT_FONT_NAME}")
+    }.getOrNull()
+
+    suspend fun load(
+        context: Context,
+        client: ParserClient,
+        uri: String,
+        fallbackTypeface: Typeface? = null,
+    ): Bitmap? {
         val k = key(uri)
         mem.get(k)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val result = fromDisk(context, k) ?: generate(context, client, uri, k)
+            val result = fromDisk(context, k) ?: generate(context, client, uri, k, fallbackTypeface)
             if (result != null) mem.put(k, result)
             result
         }
@@ -46,7 +58,13 @@ object Thumbnails {
         return runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
     }
 
-    private suspend fun generate(context: Context, client: ParserClient, uri: String, k: String): Bitmap? =
+    private suspend fun generate(
+        context: Context,
+        client: ParserClient,
+        uri: String,
+        k: String,
+        fallbackTypeface: Typeface?,
+    ): Bitmap? =
         generateLock.withLock {
             val dir = File(context.cacheDir, DIR).apply { mkdirs() }
             val disk = File(dir, "$k.png")
@@ -61,12 +79,25 @@ object Thumbnails {
                 FileSupport.copyUriToFile(context, parsed) ?: return@withLock null
             }
             val model = runCatching { client.parse(source.absolutePath) }.getOrNull() ?: return@withLock null
-            val bmp = ThumbnailRenderer.render(model) ?: return@withLock null
+            val bmp = ThumbnailRenderer.render(model, fallbackTypeface = fallbackTypeface) ?: return@withLock null
             runCatching {
                 disk.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }
+                prune(dir)
             }
             bmp
         }
+
+    /** 磁盘缓存超过上限时按最旧优先删除，避免无限增长。 */
+    private fun prune(dir: File) {
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_DISK_BYTES) return
+        files.sortedBy { it.lastModified() }.forEach { f ->
+            if (total <= MAX_DISK_BYTES) return
+            total -= f.length()
+            f.delete()
+        }
+    }
 
     private fun key(uri: String): String = uri.hashCode().toString()
 

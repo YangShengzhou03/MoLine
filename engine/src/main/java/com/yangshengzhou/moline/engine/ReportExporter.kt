@@ -2,6 +2,7 @@ package com.yangshengzhou.moline.engine
 
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.util.Log
 import com.yangshengzhou.moline.core.DrawingModel
@@ -29,6 +30,8 @@ object ReportExporter {
         title: String,
         hidden: Set<Int> = emptySet(),
         annotations: AnnotationLayer? = null,
+        fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
     ): ByteArray? {
         val bounds = model.bounds
         val w = bounds.width
@@ -38,9 +41,8 @@ object ReportExporter {
         val pageWidth = if (w >= h) A4_LONG else A4_SHORT
         val pageHeight = if (w >= h) A4_SHORT else A4_LONG
 
+        val doc = PdfDocument()
         return try {
-            val doc = PdfDocument()
-
             // 第 1 页：整图（含批注）
             val page = doc.startPage(
                 PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create(),
@@ -52,6 +54,8 @@ object ReportExporter {
             }
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            pipeline.fontResolver = fontResolver
+            pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
             pipeline.annotations = annotations
@@ -59,18 +63,19 @@ object ReportExporter {
             doc.finishPage(page)
 
             if (records.isNotEmpty()) {
-                appendRecordPages(doc, records, title, pageWidth, pageHeight)
+                appendRecordPages(doc, records, title, pageWidth, pageHeight, fallbackTypeface)
             }
 
             val out = ByteArrayOutputStream()
             doc.writeTo(out)
-            doc.close()
             out.toByteArray()
         } catch (e: Exception) {
             Log.w("ReportExporter", "export failed", e)
             null
         } catch (_: OutOfMemoryError) {
             null
+        } finally {
+            runCatching { doc.close() }
         }
     }
 
@@ -81,11 +86,13 @@ object ReportExporter {
         title: String,
         pageWidth: Int,
         pageHeight: Int,
+        fallbackTypeface: Typeface?,
     ) {
         val text = Paint().apply {
             color = Color.BLACK
             isAntiAlias = true
             textSize = 13f
+            typeface = fallbackTypeface
         }
         val head = Paint(text).apply { textSize = 20f; isFakeBoldText = true }
 

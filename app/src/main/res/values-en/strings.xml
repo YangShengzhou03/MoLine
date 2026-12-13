@@ -449,7 +449,7 @@
     <string name="settings_font_import">Import font file</string>
     <string name="settings_font_imported">Imported fonts</string>
     <string name="settings_font_map">Substitution rules</string>
-    <string name="settings_font_map_hint">Source font name → target; target can be a system family (serif / sans-serif / monospace) or an imported file name</string>
+    <string name="settings_font_map_hint">Source font name → target; target is chosen from bundled / imported fonts (no system fonts)</string>
     <string name="settings_font_add">Add rule</string>
     <string name="settings_font_source">Source font name</string>
     <string name="settings_font_target">Target font</string>

@@ -231,8 +231,13 @@ private fun PdfContent(file: File) {
     DisposableEffect(file) {
         val h = runCatching {
             val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-            val renderer = PdfRenderer(pfd)
-            PdfHandle(renderer, pfd)
+            try {
+                PdfHandle(PdfRenderer(pfd), pfd)
+            } catch (t: Throwable) {
+                // 渲染器创建失败时关闭描述符，避免泄漏
+                runCatching { pfd.close() }
+                throw t
+            }
         }.getOrNull()
         handle = h
         failed = h == null

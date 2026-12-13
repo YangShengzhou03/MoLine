@@ -168,8 +168,10 @@ fun ViewerScreen(
     lineWidths: Boolean,
     /** 文字显示倍率（1x/1.4x/1.8x）。 */
     textScale: Float,
-    /** 字体替换解析器：按 STYLE 原始字体名返回目标 Typeface；null = 按字族提示。 */
+    /** 字体替换解析器：按 STYLE 原始字体名返回目标 Typeface；未命中回退兜底字体。 */
     fontResolver: ((String) -> android.graphics.Typeface?)? = null,
+    /** 无字体命中时的兜底字体（打包字体，不用系统字族）。 */
+    fallbackTypeface: android.graphics.Typeface? = null,
     /** 测量结果小数位数（0~2）。 */
     measureDecimals: Int,
     /** 对象捕捉开关：吸附端点 / 中点 / 交点 / 圆心。 */
@@ -271,6 +273,9 @@ fun ViewerScreen(
     LaunchedEffect(fontResolver) {
         surfaceView.setFontResolver(fontResolver)
     }
+    LaunchedEffect(fallbackTypeface) {
+        surfaceView.setFallbackTypeface(fallbackTypeface)
+    }
 
     LaunchedEffect(surfaceView) {
         surfaceView.onZoomChanged = { percent -> zoomPercent = percent }
@@ -291,6 +296,7 @@ fun ViewerScreen(
                 hidden,
                 annotations,
                 fontResolver,
+                fallbackTypeface,
                 textScale,
             )
             if (bitmap != null) withContext(Dispatchers.Main) { onExport(bitmap) }
@@ -302,7 +308,11 @@ fun ViewerScreen(
         val hidden = hiddenLayers
         val annotations = annotationLayer
         scope.launch(Dispatchers.Default) {
-            val bytes = PdfExporter.export(m, hidden, annotations, fontResolver, textScale)
+            val bytes = PdfExporter.export(
+                m, hidden, annotations = annotations,
+                fontResolver = fontResolver, fallbackTypeface = fallbackTypeface,
+                textScaleFactor = textScale,
+            )
             if (bytes != null) withContext(Dispatchers.Main) { onExportPdf(bytes) }
         }
     }
@@ -319,6 +329,7 @@ fun ViewerScreen(
         scope.launch(Dispatchers.Default) {
             val bitmap = PaperExporter.renderPng(
                 m, paper, scale, PLOT_DPI, c[0], c[1], hidden, annotations, landscape,
+                fontResolver = fontResolver, fallbackTypeface = fallbackTypeface,
             )
             if (bitmap != null) withContext(Dispatchers.Main) { onExport(bitmap) }
         }
@@ -336,6 +347,7 @@ fun ViewerScreen(
         scope.launch(Dispatchers.Default) {
             val bytes = PaperExporter.exportPdf(
                 m, paper, scale, c[0], c[1], hidden, annotations, landscape,
+                fontResolver = fontResolver, fallbackTypeface = fallbackTypeface,
             )
             if (bytes != null) withContext(Dispatchers.Main) { onExportPdf(bytes) }
         }
@@ -360,6 +372,8 @@ fun ViewerScreen(
                 reportTitle,
                 hiddenLayers,
                 annotationLayer,
+                fontResolver = fontResolver,
+                fallbackTypeface = fallbackTypeface,
             )
             if (bytes == null) {
                 withContext(Dispatchers.Main) {

@@ -23,6 +23,9 @@ object LcgFormat {
     /** 格式版本：解析缓存键包含它，升级格式后旧缓存自然失效。 */
     const val VERSION = 7
 
+    /** 单字符串上限：损坏缓存可能给出超大长度，直接分配会导致 OOM。 */
+    private const val MAX_STRING_BYTES = 8 * 1024 * 1024
+
     fun write(file: File, model: DrawingModel) {
         // 缓冲必要：逐 float 直写 FileOutputStream 会产生海量系统调用，大图写入可从秒级劣化到分钟级
         file.outputStream().buffered().use { write(it, model) }
@@ -288,6 +291,7 @@ object LcgFormat {
 
     private fun readString(b: DataInputStream): String {
         val n = b.readInt()
+        require(n in 0..MAX_STRING_BYTES) { "string length out of range: $n" }
         val bytes = ByteArray(n)
         b.readFully(bytes)
         return String(bytes, Charsets.UTF_8)

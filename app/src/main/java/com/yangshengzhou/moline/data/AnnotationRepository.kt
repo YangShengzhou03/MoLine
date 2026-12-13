@@ -43,7 +43,14 @@ class AnnotationRepository(context: Context) {
                 if (a.height != 0f) obj.put("height", a.height.toDouble())
                 array.put(obj)
             }
-            fileOf(uri).writeText(array.toString())
+            // 先写临时文件再改名，避免并发读取时拿到半截 JSON 静默丢批注
+            val target = fileOf(uri)
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            tmp.writeText(array.toString())
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                target.writeText(array.toString())
+            }
         }
     }
 

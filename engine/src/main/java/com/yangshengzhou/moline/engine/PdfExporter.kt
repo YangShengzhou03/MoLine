@@ -28,6 +28,7 @@ object PdfExporter {
         hidden: Set<Int>,
         annotations: AnnotationLayer? = null,
         fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
         textScaleFactor: Float = 1f,
     ): ByteArray? {
         val bounds = model.bounds
@@ -39,8 +40,8 @@ object PdfExporter {
         val pageWidth = if (w >= h) A4_LONG else A4_SHORT
         val pageHeight = if (w >= h) A4_SHORT else A4_LONG
 
+        val doc = PdfDocument()
         return try {
-            val doc = PdfDocument()
             val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
             val page = doc.startPage(pageInfo)
             val canvas = page.canvas
@@ -60,6 +61,7 @@ object PdfExporter {
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
             pipeline.exportMode = true
             pipeline.fontResolver = fontResolver
+            pipeline.fallbackTypeface = fallbackTypeface
             pipeline.textScaleFactor = textScaleFactor
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
@@ -69,13 +71,14 @@ object PdfExporter {
             doc.finishPage(page)
             val out = ByteArrayOutputStream()
             doc.writeTo(out)
-            doc.close()
             out.toByteArray()
         } catch (e: Exception) {
             Log.w("PdfExporter", "export failed", e)
             null
         } catch (_: OutOfMemoryError) {
             null
+        } finally {
+            runCatching { doc.close() }
         }
     }
 }

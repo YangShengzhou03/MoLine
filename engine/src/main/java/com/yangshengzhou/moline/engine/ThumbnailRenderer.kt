@@ -1,6 +1,7 @@
 package com.yangshengzhou.moline.engine
 
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.GeometryModel
@@ -13,14 +14,25 @@ import java.util.Arrays
 object ThumbnailRenderer {
 
     /** 渲染固定尺寸的缩略图；无可见几何时返回 null。 */
-    fun render(model: DrawingModel, width: Int = 360, height: Int = 270): Bitmap? {
+    fun render(
+        model: DrawingModel,
+        width: Int = 360,
+        height: Int = 270,
+        fontResolver: ((String) -> Typeface?)? = null,
+        fallbackTypeface: Typeface? = null,
+    ): Bitmap? {
         val bounds = robustBoundsOf(model.geometry) ?: return null
         val vm = ViewMatrix()
         vm.viewWidth = width.toFloat()
         vm.viewHeight = height.toFloat()
         vm.fitToView(bounds, width.toFloat(), height.toFloat())
         // 缩略图走 LOD 抽稀：小尺寸预览无需全量实体，保证列表滑动流畅
-        return ExportRenderer.render(width, height, 1, model, vm, emptySet(), fullDetail = false)
+        return ExportRenderer.render(
+            width, height, 1, model, vm, emptySet(),
+            fontResolver = fontResolver,
+            fallbackTypeface = fallbackTypeface,
+            fullDetail = false,
+        )
     }
 }
 

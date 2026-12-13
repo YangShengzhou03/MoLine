@@ -36,10 +36,11 @@ fun ThumbImage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val fallback = remember { Thumbnails.defaultTypeface(context) }
     var bitmap by remember(uri) { mutableStateOf(Thumbnails.getCached(uri)) }
     LaunchedEffect(uri) {
         if (bitmap == null) {
-            Thumbnails.load(context, client, uri)?.let { bitmap = it }
+            Thumbnails.load(context, client, uri, fallback)?.let { bitmap = it }
         }
     }
     Box(

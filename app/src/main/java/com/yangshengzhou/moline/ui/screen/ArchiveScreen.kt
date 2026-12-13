@@ -73,6 +73,7 @@ fun ArchiveScreen(
     var entries by remember(file) { mutableStateOf<List<ArchiveEntry>>(emptyList()) }
 
     LaunchedEffect(file) {
+        withContext(Dispatchers.IO) { runCatching { pruneArchives(context) } }
         val result = withContext(Dispatchers.IO) { runCatching { readEntries(file) } }
         loading = false
         entries = result.getOrElse { emptyList() }
@@ -187,6 +188,7 @@ private fun iconFor(name: String): ImageVector {
 
 private const val MAX_ENTRIES = 500
 private const val MAX_ENTRY_SIZE = 100L * 1024 * 1024
+private const val ARCHIVE_TTL_MS = 24L * 60 * 60 * 1000
 
 /** 读取压缩包内可打开条目；过大或过多时安全截断。 */
 private fun readEntries(file: File): List<ArchiveEntry> {
@@ -212,14 +214,27 @@ private fun extractEntry(context: android.content.Context, file: File, entryName
     // 保留原条目名供记录展示；nanoTime 前缀避免不同压缩包同名条目相互覆盖
     val safe = entryName.replace(Regex("[/\\\\:*?\"<>|]"), "_")
     val out = File(dir, "${System.nanoTime()}_$safe")
-    ZipFile(file).use { zip ->
-        val entry = zip.getEntry(entryName) ?: error("entry missing")
-        if (entry.size > MAX_ENTRY_SIZE) error("entry too large")
-        zip.getInputStream(entry).use { input ->
-            out.outputStream().use { output -> input.copyTo(output) }
+    return try {
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry(entryName) ?: error("entry missing")
+            if (entry.size > MAX_ENTRY_SIZE) error("entry too large")
+            zip.getInputStream(entry).use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
         }
+        out
+    } catch (t: Throwable) {
+        // 解压中断删除半截文件，避免残留占用缓存
+        out.delete()
+        throw t
     }
-    return out
+}
+
+/** 清理超过 24 小时未访问的解压临时文件，避免缓存无限增长。 */
+private fun pruneArchives(context: android.content.Context) {
+    val dir = File(context.cacheDir, "archives")
+    val now = System.currentTimeMillis()
+    dir.listFiles()?.forEach { f -> if (now - f.lastModified() > ARCHIVE_TTL_MS) f.delete() }
 }
 
 private fun formatSize(size: Long): String {

@@ -49,14 +49,21 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
     /**
      * 字体替换解析器：入参为 STYLE 原始字体文件名（可能为空），
-     * 返回目标 [Typeface]；返回 null 时回退到字族提示（衬线 / 无衬线）。
+     * 返回目标 [Typeface]；返回 null 时回退到 [fallbackTypeface]。
      * 由上层（设置）下发，渲染线程读取，解析结果内部缓存。
      */
     @Volatile
     var fontResolver: ((String) -> Typeface?)? = null
 
+    /** 无字体命中时的兜底字体（由应用下发打包字体，不使用系统字族）。 */
+    @Volatile
+    var fallbackTypeface: Typeface? = null
+
     /** 已解析字体缓存（源字体名 → Typeface 或 null），避免逐帧重复 create。 */
     private val fontCache = HashMap<String, Typeface?>()
+
+    /** 空字体名的缓存键，与真实 SHX 名区分。 */
+    private val EMPTY_FONT_KEY = "\u0000"
 
     /** 文字搜索高亮框（世界坐标 minX,minY,maxX,maxY）；null = 无高亮。 */
     @Volatile
@@ -426,10 +433,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
     /** 字体替换：按 STYLE 原始字体名查设置映射，命中即返回目标 Typeface（结果缓存）。 */
     private fun resolveTypeface(text: TextEntity): Typeface? {
+        val resolver = fontResolver ?: return fallbackTypeface
         val file = text.fontFile.trim()
-        if (file.isEmpty()) return null
-        val resolver = fontResolver ?: return null
-        val key = file.uppercase()
+        val key = if (file.isEmpty()) EMPTY_FONT_KEY else file.uppercase()
         if (fontCache.containsKey(key)) return fontCache[key]
         val created = runCatching { resolver(file) }.getOrNull()
         fontCache[key] = created
@@ -467,12 +473,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
             textPaint.color = textColor(m, text)
             textPaint.textSize = size
-            // 字体替换优先（用户设置）；未命中再按字族提示回退
-            textPaint.typeface = resolveTypeface(text) ?: when (text.fontHint) {
-                1 -> SERIF_TYPEFACE
-                2 -> SERIF_ITALIC_TYPEFACE
-                else -> FALLBACK_TEXT_TYPEFACE
-            }
+            // 字体替换优先（用户设置）；未命中回退到打包兜底字体
+            textPaint.typeface = resolveTypeface(text) ?: fallbackTypeface
             textPaint.textSkewX = text.obliqueSkew
             textPaint.textAlign = when (text.align) {
                 1 -> Paint.Align.CENTER
@@ -812,13 +814,6 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         /** 图纸对比强调色：深色底亮青 / 白底深蓝，与主图墨线及批注红区分。 */
         private const val COMPARE_BLUE = 0xFF35C4FF.toInt()
         private const val COMPARE_BLUE_DEEP = 0xFF0066CC.toInt()
-
-        /** STYLE 表 roman/serif 系字体映射的衬线字族（懒加载，主线程外只读）。 */
-        private val SERIF_TYPEFACE = Typeface.create("serif", Typeface.NORMAL)
-        private val SERIF_ITALIC_TYPEFACE = Typeface.create("serif", Typeface.ITALIC)
-
-        /** 未指定字体时的兜底：窄长无衬线，贴近 CAD 单线工程字体观感（中文由系统 CJK 回退）。 */
-        private val FALLBACK_TEXT_TYPEFACE = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
 
         /** 标准 ACI 调色板：1-9 基准色，10-249 按 24 色相 × 明度/饱和度档位，250-255 灰阶（白底导出用）。 */
         private val ACI: IntArray = buildAciPalette()

@@ -449,7 +449,7 @@
     <string name="settings_font_import">导入字体文件</string>
     <string name="settings_font_imported">已导入字体</string>
     <string name="settings_font_map">替换规则</string>
-    <string name="settings_font_map_hint">源字体名 → 目标字体；目标可填系统字族（serif / sans-serif / monospace 等）或已导入字体文件名</string>
+    <string name="settings_font_map_hint">源字体名 → 目标字体；目标从内置 / 已导入字体中选择（不使用系统字体）</string>
     <string name="settings_font_add">添加替换</string>
     <string name="settings_font_source">源字体名</string>
     <string name="settings_font_target">目标字体</string>

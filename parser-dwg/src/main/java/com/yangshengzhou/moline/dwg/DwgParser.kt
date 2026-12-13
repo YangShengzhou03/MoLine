@@ -20,14 +20,12 @@ class DwgParser(private val tempDir: File) {
         val src = File(path)
         if (!src.exists()) return null
         val out = File.createTempFile("leafcad_", ".dxf", tempDir)
-        var needClose = false
         try {
             val err = DwgBridge.nativeConvert(src.absolutePath, out.absolutePath)
             if (err != 0) {
                 Log.e(TAG, "native convert failed: $err")
                 return null
             }
-            needClose = true
             if (!out.exists() || out.length() == 0L) {
                 Log.e(TAG, "native produced no output")
                 return null
@@ -43,8 +41,8 @@ class DwgParser(private val tempDir: File) {
             Log.e(TAG, "parse failed", e)
             return null
         } finally {
-            // 无论解析成功或抛异常都释放 native 句柄，避免泄漏
-            if (needClose) runCatching { DwgBridge.nativeClose() }
+            // 无论成功、失败还是抛异常都释放 native 句柄，避免泄漏
+            runCatching { DwgBridge.nativeClose() }
             out.delete()
         }
     }
