@@ -37,6 +37,7 @@ class ParserClient(private val context: Context) {
     fun parseDetailed(sourcePath: String, timeoutMs: Long = ParseContracts.TIMEOUT_MS): ParseResult {
         val latch = CountDownLatch(1)
         val result = arrayOfNulls<File>(1)
+        var keep = false
         var format = ""
         var durationMs = 0L
         var remoteError: String? = null
@@ -49,6 +50,7 @@ class ParserClient(private val context: Context) {
                 durationMs = d.getLong(ParseContracts.EXTRA_DURATION_MS, 0L)
                 if (d.getBoolean(ParseContracts.EXTRA_OK)) {
                     result[0] = d.getString(ParseContracts.EXTRA_PATH)?.let { File(it) }
+                    keep = d.getBoolean(ParseContracts.EXTRA_KEEP, false)
                 } else {
                     remoteError = d.getString(ParseContracts.EXTRA_ERROR)
                     Log.w(TAG, "parse failed: $remoteError")
@@ -100,7 +102,8 @@ class ParserClient(private val context: Context) {
             Log.w(TAG, "lcg read failed", e)
             null
         } finally {
-            file.delete()
+            // 缓存文件要留给下次复用，只有本次新解析的临时结果才删除
+            if (!keep) file.delete()
         } ?: return ParseResult(null, "result conversion failed")
         // lcg 只承载模型；格式与耗时走消息 Bundle 回传（见 ParseContracts）
         return ParseResult(

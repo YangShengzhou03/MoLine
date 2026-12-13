@@ -14,6 +14,9 @@ object ParseContracts {
     const val EXTRA_FORMAT = "format"
     const val EXTRA_DURATION_MS = "duration_ms"
 
+    /** 结果文件是否为小进程内的持久缓存：是则主进程读完后不得删除。 */
+    const val EXTRA_KEEP = "keep"
+
     /** 解析超时：超时按"无法打开"降级（ADR-005）。大型 DWG 解析耗时可达数十秒，放宽到 2 分钟。 */
     const val TIMEOUT_MS = 120_000L
 }

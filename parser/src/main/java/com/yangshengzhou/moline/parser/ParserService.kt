@@ -20,6 +20,7 @@ import com.yangshengzhou.moline.dxf.GcodeParser
 import com.yangshengzhou.moline.dxf.HpglParser
 import com.yangshengzhou.moline.dxf.PointsParser
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * 解析进程（`:parser`）。接收主进程 Messenger 请求，在独立进程内解析 DWG/DXF，
@@ -63,14 +64,28 @@ class ParserService : Service() {
                 reply(msg, false, null, "unsupported format", "", 0L)
                 return
             }
+            // 解析缓存：同一快照（路径 + 大小 + 修改时间 + lcg 版本）直接复用，
+            // 重复打开最近图纸不必再等数十秒 native 解析
+            val cache = cacheFile(src)
+            if (cache != null && cache.exists() && cache.length() > 0L) {
+                Log.i(TAG, "cache hit ${cache.name}")
+                reply(msg, true, cache.absolutePath, null, format, 0L, keep = true)
+                return
+            }
             val model = parse(src, format)
             if (model == null) {
                 reply(msg, false, null, "parse failed", "", 0L)
                 return
             }
             val elapsedMs = (System.nanoTime() - start) / 1_000_000L
-            val out = File(cacheDir, "parse_${System.currentTimeMillis()}.lcg")
-            LcgFormat.write(out, model)
+            val out = cache ?: File(cacheDir, "parse_${System.currentTimeMillis()}.lcg")
+            // 先写临时文件再改名，避免主进程读到写了一半的结果
+            val tmp = File(out.parentFile, out.name + ".tmp")
+            LcgFormat.write(tmp, model)
+            if (!tmp.renameTo(out)) {
+                tmp.delete()
+                LcgFormat.write(out, model)
+            }
             Log.i(TAG, "wrote ${out.length()} bytes, ${model.entityCount} entities")
             reply(msg, true, out.absolutePath, null, format, elapsedMs)
         } catch (t: Throwable) {
@@ -108,6 +123,7 @@ class ParserService : Service() {
         error: String?,
         format: String,
         durationMs: Long,
+        keep: Boolean = false,
     ) {
         val replyTo = msg.replyTo ?: return
         val data = Bundle().apply {
@@ -116,12 +132,25 @@ class ParserService : Service() {
             putString(ParseContracts.EXTRA_ERROR, error)
             putString(ParseContracts.EXTRA_FORMAT, format)
             putLong(ParseContracts.EXTRA_DURATION_MS, durationMs)
+            putBoolean(ParseContracts.EXTRA_KEEP, keep)
         }
         try {
             replyTo.send(Message.obtain(null, ParseContracts.MSG_RESULT).apply { this.data = data })
         } catch (e: RemoteException) {
             Log.w(TAG, "reply failed", e)
         }
+    }
+
+    /**
+     * 缓存文件：源文件绝对路径 + 大小 + 修改时间 + lcg 版本做 MD5。
+     * 任一变化即视为不同图纸，自然失效；快照复用（[FileSupport]）时路径稳定，命中率有保障。
+     */
+    private fun cacheFile(src: File): File? {
+        if (!src.exists()) return null
+        val key = "${src.absolutePath}|${src.length()}|${src.lastModified()}|${LcgFormat.VERSION}"
+        val hex = MessageDigest.getInstance("MD5").digest(key.toByteArray())
+            .joinToString("") { String.format("%02x", it.toInt() and 0xff) }
+        return File(File(cacheDir, "lcg"), "c_$hex.lcg")
     }
 
     private fun cleanupStale() {
@@ -131,9 +160,21 @@ class ParserService : Service() {
                 now - f.lastModified() > 60 * 60 * 1000L
             if (stale) f.delete()
         }
+        // lcg 缓存：7 天未命中或超出数量上限（保留最近修改的若干份）时清理
+        val dir = File(cacheDir, "lcg")
+        val files = dir.listFiles()?.filter { it.name.endsWith(".lcg") }.orEmpty()
+        files.forEach { f ->
+            if (now - f.lastModified() > CACHE_TTL_MS) f.delete()
+        }
+        val rest = files.filter { it.exists() }.sortedBy { it.lastModified() }
+        if (rest.size > MAX_CACHE_FILES) {
+            rest.dropLast(MAX_CACHE_FILES).forEach { it.delete() }
+        }
     }
 
     private companion object {
         const val TAG = "Moline/Parser"
+        const val MAX_CACHE_FILES = 12
+        const val CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }
