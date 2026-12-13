@@ -23,11 +23,12 @@ object LcgFormat {
     private const val VERSION = 7
 
     fun write(file: File, model: DrawingModel) {
-        file.outputStream().use { write(it, model) }
+        // 缓冲必要：逐 float 直写 FileOutputStream 会产生海量系统调用，大图写入可从秒级劣化到分钟级
+        file.outputStream().buffered().use { write(it, model) }
     }
 
     fun read(file: File): DrawingModel? = try {
-        file.inputStream().use { read(it) }
+        file.inputStream().buffered().use { read(it) }
     } catch (e: Exception) {
         null
     }

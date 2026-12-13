@@ -2,6 +2,7 @@ package com.yangshengzhou.moline.engine
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Typeface
 import com.yangshengzhou.moline.core.DrawingModel
 
 /**
@@ -21,6 +22,9 @@ object ExportRenderer {
         vm: ViewMatrix,
         hidden: Set<Int>,
         annotations: AnnotationLayer? = null,
+        fontResolver: ((String) -> Typeface?)? = null,
+        textScaleFactor: Float = 1f,
+        fullDetail: Boolean = true,
     ): Bitmap? {
         if (viewWidth <= 0 || viewHeight <= 0) return null
         val f = actualFactor(viewWidth, viewHeight, factor)
@@ -31,6 +35,11 @@ object ExportRenderer {
             val canvas = Canvas(bitmap)
             canvas.scale(f.toFloat(), f.toFloat())
             val pipeline = RenderPipeline(vm.copy())
+            // 出图关闭 LOD 抽稀：缩远视图下同样要拿到完整实体与文字，而不是粗线框；
+            // 缩略图等小尺寸预览仍走 LOD，避免全量绘制拖慢列表
+            pipeline.exportMode = fullDetail
+            pipeline.fontResolver = fontResolver
+            pipeline.textScaleFactor = textScaleFactor
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
             pipeline.annotations = annotations

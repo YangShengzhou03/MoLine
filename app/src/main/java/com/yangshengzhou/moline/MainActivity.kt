@@ -772,7 +772,7 @@ private fun LeafApp(
                     if (source == null) { fail++; continue }
                     val model = parserClient.parse(source.absolutePath)
                     if (model == null) { fail++; continue }
-                    val bytes = PdfExporter.export(model, emptySet())
+                    val bytes = PdfExporter.export(model, emptySet(), fontResolver = fontResolver)
                     if (bytes == null) { fail++; continue }
                     val docUri = runCatching {
                         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)

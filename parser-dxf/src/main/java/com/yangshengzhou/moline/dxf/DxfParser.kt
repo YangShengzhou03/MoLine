@@ -86,7 +86,7 @@ class DxfParser(private val text: String) {
                 val blockName = rec.str(2) ?: ""
                 val baseX = rec.float(10) ?: 0f
                 val baseY = rec.float(20) ?: 0f
-                val inner = GeometryBuilder()
+                val inner = GeometryBuilder(1 shl 6)
                 var j = i + 1
                 while (j < records.size && !(records[j].section == Section.BLOCKS && records[j].type == "ENDBLK")) {
                     val r = records[j]

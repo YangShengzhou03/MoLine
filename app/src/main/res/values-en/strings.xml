@@ -124,8 +124,8 @@
     <string name="settings_grid_on">Grid On</string>
     <string name="settings_grid_off">Grid Off</string>
     <string name="settings_line_widths">Line Weight Rendering</string>
-    <string name="settings_line_widths_on">Use Drawing Line Weights</string>
-    <string name="settings_line_widths_off">Uniform Thin Lines</string>
+    <string name="settings_line_widths_on">Use Line Weights</string>
+    <string name="settings_line_widths_off">Uniform Lines</string>
     <string name="settings_text_scale">Text Size</string>
     <string name="settings_measure_decimals">Measurement Decimals</string>
     <string name="settings_keep_screen_on">Keep Screen On While Viewing</string>
@@ -151,9 +151,6 @@
     <string name="value_craft_title">Focused Craft</string>
     <string name="value_craft_desc">Focused on viewing and measuring, with every detail done right</string>
     <string name="about_copyright">Copyright © 2026 Yangshengzhou\nAll rights reserved.</string>
-    <string name="about_repo_title">Source</string>
-    <string name="about_repo_url">https://github.com/YangShengzhou03/MoLine</string>
-    <string name="about_repo_open_failed">Can\'t open link</string>
     <string name="settings_privacy">Privacy Policy</string>
     <string name="settings_license">License</string>
     <string name="settings_opensource">Open Source Notices</string>
@@ -310,7 +307,7 @@
     <string name="back">Back</string>
     <string name="version">Version %1$s</string>
     <string name="favorites_empty_hint">Open a drawing, then tap the star in the top-right corner to favorite it</string>
-    <string name="recents_empty_hint">Open a DWG, DXF, PLT, NC, image, PDF or archive and it will appear here</string>
+    <string name="recents_empty_hint">Open a drawing and it will appear here</string>
 
     <string name="splash_copyright">© 2026 Moline · Yangshengzhou</string>
     <string name="home_feed_recent">Recent</string>

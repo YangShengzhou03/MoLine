@@ -16,16 +16,18 @@ import java.util.HashMap
  * 紧凑几何布局构建器：parser-dxf 与 parser-dwg 共用，保证产物一致。
  * 采用两段式：先按实体追加到动态缓冲，最后一次性冻结为平行数组。
  */
-class GeometryBuilder {
-    private val vertexBuf = ArrayList<Float>(1 shl 16)
-    private val typeList = ArrayList<Int>(1 shl 12)
-    private val offsetList = ArrayList<Int>(1 shl 12)
-    private val countList = ArrayList<Int>(1 shl 12)
-    private val layerList = ArrayList<Int>(1 shl 12)
-    private val colorList = ArrayList<Int>(1 shl 12)
-    private val widthList = ArrayList<Float>(1 shl 12)
-    private val ltList = ArrayList<Int>(1 shl 12)
-    private val textList = ArrayList<TextEntity>(1 shl 8)
+class GeometryBuilder(capacityHint: Int = 1 shl 12) {
+    // 初始容量按预期实体数给出：块定义通常只有个位数实体，若沿用主图的 4096/65536 预分配，
+    // 上千个块会累计申请数百 MB 短命数组，GC 压力远超实体构建本身。
+    private val vertexBuf = ArrayList<Float>(capacityHint * 4)
+    private val typeList = ArrayList<Int>(capacityHint)
+    private val offsetList = ArrayList<Int>(capacityHint)
+    private val countList = ArrayList<Int>(capacityHint)
+    private val layerList = ArrayList<Int>(capacityHint)
+    private val colorList = ArrayList<Int>(capacityHint)
+    private val widthList = ArrayList<Float>(capacityHint)
+    private val ltList = ArrayList<Int>(capacityHint)
+    private val textList = ArrayList<TextEntity>(capacityHint)
     private val layerNames = ArrayList<String>()
     private val layerColors = ArrayList<Int>()
     private val layerFrozen = ArrayList<Boolean>()

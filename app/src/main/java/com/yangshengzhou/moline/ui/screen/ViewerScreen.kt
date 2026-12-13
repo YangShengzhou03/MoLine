@@ -290,6 +290,8 @@ fun ViewerScreen(
                 vm,
                 hidden,
                 annotations,
+                fontResolver,
+                textScale,
             )
             if (bitmap != null) withContext(Dispatchers.Main) { onExport(bitmap) }
         }
@@ -300,7 +302,7 @@ fun ViewerScreen(
         val hidden = hiddenLayers
         val annotations = annotationLayer
         scope.launch(Dispatchers.Default) {
-            val bytes = PdfExporter.export(m, hidden, annotations)
+            val bytes = PdfExporter.export(m, hidden, annotations, fontResolver, textScale)
             if (bytes != null) withContext(Dispatchers.Main) { onExportPdf(bytes) }
         }
     }

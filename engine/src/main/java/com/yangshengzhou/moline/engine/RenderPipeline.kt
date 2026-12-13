@@ -199,6 +199,12 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
     @Volatile var fastMode: Boolean = false
 
     /**
+     * 导出模式（PDF / PNG）：关闭 LOD 抽稀与文字过滤，保证打印成品完整。
+     * 屏幕查看仍按缩放分级，离线出图不能只剩粗线框。
+     */
+    @Volatile var exportMode: Boolean = false
+
+    /**
      * LOD 层级：0 全细节 / 1 平衡 / 2 极速，按缩放自动分级（含滞后可防抖），
      * [fastMode] 时强制 2。仅渲染线程 draw() 读写。
      */
@@ -228,7 +234,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
         val scale = vm.scale
         if (scale <= 0f) return
-        lodLevel = resolveLod(scale)
+        lodLevel = if (exportMode) 0 else resolveLod(scale)
         val rect = vm.visibleWorldRect()
         val viewBox = BoundingBox(rect[0], rect[1], rect[2], rect[3])
 
@@ -358,7 +364,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
     /** 世界单位线宽：按屏幕像素换算，最小 1 屏幕像素（lineWidth 为 DXF 线宽，1/100 mm，0=默认）。 */
     private fun worldStrokeWidth(lineWidth: Float, scale: Float): Float {
-        if (!lineWidthsEnabled || lodLevel >= 1) return 1f
+        // 统一细线 / LOD 层级：固定 1 屏幕像素（换算回世界单位），否则缩远时线宽趋近 0 导致整图不可见
+        if (!lineWidthsEnabled || lodLevel >= 1) return 1f / scale
         val px = if (lineWidth > 0f) lineWidth / 100f * scale else 1f
         return px.coerceAtLeast(1f) / scale
     }
@@ -437,14 +444,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             if (hiddenLayers.contains(layerIndex)) continue
             val layer = m.layers.getOrNull(layerIndex)
             if (layer != null && layer.isFrozen) continue
-            val size = text.height * scale * textScaleFactor
-            // LOD：远视图跳过小字，lod2 只保留足够大的文字，避免逐字绘制拖慢平移
-            val minTextPx = when (lodLevel) {
-                0 -> 4f
-                1 -> 10f
-                else -> 26f
-            }
-            if (size < minTextPx) continue
+            // 文字不随缩放隐藏（对齐参照查看器）：屏上过小时按最小可读尺寸兜底，
+            // 整图适配视图下标注仍然可见，放大后恢复真实字高
+            val size = (text.height * scale * textScaleFactor).coerceAtLeast(MIN_TEXT_SCREEN_PX)
             // 先做视口裁剪再拆分多行，屏外文字零成本（大图屏外文字通常占多数）
             viewMatrix.worldToScreen(text.insertX, text.insertY, scratch)
             val sx = scratch[0]
@@ -453,11 +455,11 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             if (sy < -200f || sy > viewMatrix.viewHeight + 200f) continue
             val lines = text.content.split('\n')
             // 行距取 AutoCAD 默认单倍行距 ≈ 1.66 倍字高
-            val lineHeight = text.height * 1.66f * scale * textScaleFactor
+            val lineHeight = size * 1.66f
 
             // 垂直对齐偏移（随文字旋转的本地坐标）：基线/底=0，中=块中心对锚点，顶=锚点在块顶
             val dy = when (text.verticalAlign) {
-                2 -> (text.height * scale * textScaleFactor - (lines.size - 1) * lineHeight) / 2f
+                2 -> (size - (lines.size - 1) * lineHeight) / 2f
                 3 -> size
                 1 -> -(lines.size - 1) * lineHeight
                 else -> 0f
@@ -797,6 +799,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
         /** 快速模式 LOD：实体屏幕尺寸小于该像素数时跳过。 */
         private const val FAST_MIN_SCREEN_SIZE = 0.75f
+
+        /** 文字最小屏幕尺寸（px）：缩远时兜底，避免标注整批消失。 */
+        private const val MIN_TEXT_SCREEN_PX = 4f
 
         /** 审图批注红：深色底亮红 / 白底深红。 */
         private const val MARKUP_RED = 0xFFFF5C5C.toInt()

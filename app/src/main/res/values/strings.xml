@@ -151,9 +151,6 @@
     <string name="value_craft_title">克制专注</string>
     <string name="value_craft_desc">专注看图与测量，把细节做透</string>
     <string name="about_copyright">Copyright © 2026 Yangshengzhou\nAll rights reserved.</string>
-    <string name="about_repo_title">开源仓库</string>
-    <string name="about_repo_url">https://github.com/YangShengzhou03/MoLine</string>
-    <string name="about_repo_open_failed">无法打开链接</string>
     <string name="settings_privacy">隐私政策</string>
     <string name="settings_license">许可协议</string>
     <string name="settings_opensource">开源软件声明</string>
@@ -310,7 +307,7 @@
     <string name="back">返回</string>
     <string name="version">版本 %1$s</string>
     <string name="favorites_empty_hint">打开图纸后点击右上角星标即可收藏</string>
-    <string name="recents_empty_hint">打开 DWG、DXF、PLT、NC、图片、PDF 或压缩包，这里就会留下记录</string>
+    <string name="recents_empty_hint">打开图纸，这里就会留下记录</string>
 
     <string name="splash_copyright">© 2026 Moline 墨线 · Yangshengzhou</string>
     <string name="home_feed_recent">最近</string>

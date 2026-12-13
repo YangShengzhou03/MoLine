@@ -1,6 +1,7 @@
 package com.yangshengzhou.moline.engine
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.util.Log
 import com.yangshengzhou.moline.core.BoundingBox
@@ -22,7 +23,13 @@ object PdfExporter {
      * 渲染整张图纸为 PDF 字节。失败（空视图/异常）返回 null。
      * 在 IO/Default 线程调用；图层过滤与屏幕导出一致。
      */
-    fun export(model: DrawingModel, hidden: Set<Int>, annotations: AnnotationLayer? = null): ByteArray? {
+    fun export(
+        model: DrawingModel,
+        hidden: Set<Int>,
+        annotations: AnnotationLayer? = null,
+        fontResolver: ((String) -> Typeface?)? = null,
+        textScaleFactor: Float = 1f,
+    ): ByteArray? {
         val bounds = model.bounds
         val w = bounds.width
         val h = bounds.height
@@ -48,8 +55,12 @@ object PdfExporter {
                 )
             }
             val pipeline = RenderPipeline(vm)
-            // PDF 面向打印存档：固定白底墨线、无网格（ADR-048）
+            // PDF 面向打印存档：固定白底墨线、无网格（ADR-048）；导出关闭 LOD 抽稀，
+            // 否则整图适配页面时缩远层级会跳过绝大多数实体与文字，只剩粗线框
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            pipeline.exportMode = true
+            pipeline.fontResolver = fontResolver
+            pipeline.textScaleFactor = textScaleFactor
             pipeline.setModel(model)
             pipeline.setLayerFilter(hidden)
             pipeline.annotations = annotations

@@ -19,7 +19,8 @@ object ThumbnailRenderer {
         vm.viewWidth = width.toFloat()
         vm.viewHeight = height.toFloat()
         vm.fitToView(bounds, width.toFloat(), height.toFloat())
-        return ExportRenderer.render(width, height, 1, model, vm, emptySet())
+        // 缩略图走 LOD 抽稀：小尺寸预览无需全量实体，保证列表滑动流畅
+        return ExportRenderer.render(width, height, 1, model, vm, emptySet(), fullDetail = false)
     }
 }
 
