@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,9 @@ import com.yangshengzhou.moline.ui.LeafTopBar
 import com.yangshengzhou.moline.ui.theme.LeafRadius
 import com.yangshengzhou.moline.ui.theme.LeafAlpha
 import com.yangshengzhou.moline.ui.theme.LeafSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 设置子页分类。 */
 private enum class SettingsSection {
@@ -444,15 +448,20 @@ private fun FontPane(
     var targetInput by remember { mutableStateOf("") }
     var importFailed by remember { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            val name = fontStore.import(uri)
-            if (name == null) {
-                importFailed = true
-            } else {
-                onImportedFontsChange(fontStore.fonts())
+            // 拷贝与目录扫描放 IO 线程，避免大文件阻塞主线程导致 ANR。
+            scope.launch {
+                val name = withContext(Dispatchers.IO) { fontStore.import(uri) }
+                if (name == null) {
+                    importFailed = true
+                } else {
+                    importFailed = false
+                    onImportedFontsChange(withContext(Dispatchers.IO) { fontStore.fonts() })
+                }
             }
         }
     }

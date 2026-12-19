@@ -17,6 +17,8 @@ class RTree private constructor(
     }
 
     private fun queryNode(node: Int, rect: BoundingBox, out: ArrayList<Int>) {
+        // 空树哨兵（build 无实体时 root=-1），避免访问空 nodeBounds
+        if (node < 0) return
         if (!intersects(nodeBounds[node], rect)) return
         val children = nodeChildren[node]
         if (children == null) {
@@ -81,7 +83,8 @@ class RTree private constructor(
                 }
                 currentLevel = next
             }
-            val root = if (currentLevel.isEmpty()) 0 else currentLevel[0]
+            // count=0 时无叶子，哨兵 root=-1
+            val root = if (currentLevel.isEmpty()) -1 else currentLevel[0]
             return RTree(nodeBounds, nodeChildren, leafData, root, boundsProvider)
         }
 

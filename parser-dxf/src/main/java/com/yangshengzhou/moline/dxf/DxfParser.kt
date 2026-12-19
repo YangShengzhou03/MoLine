@@ -5,7 +5,9 @@ import com.yangshengzhou.moline.core.BlockDefinition
 import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.EntityType
+import com.yangshengzhou.moline.core.FrameSplitter
 import com.yangshengzhou.moline.core.LayoutPage
+import com.yangshengzhou.moline.core.encodeTrueColor
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -72,6 +74,7 @@ class DxfParser(private val text: String) {
                         fontHint = fontHintOf(rec.str(3)),
                         widthFactor = rec.float(41) ?: 1f,
                         fontFile = (rec.str(3) ?: "").trim(),
+                        bigFontFile = (rec.str(4) ?: "").trim(),
                     )
                 }
             }
@@ -97,7 +100,7 @@ class DxfParser(private val text: String) {
                     j++
                 }
                 if (blockName.isNotEmpty()) {
-                    blocks[blockName] = BlockDefinition(blockName, baseX, baseY, inner.buildGeometryOnly())
+                    blocks[blockName] = BlockDefinition(blockName, baseX, baseY, inner.buildBlockModel())
                 }
                 i = j
             }
@@ -145,7 +148,7 @@ class DxfParser(private val text: String) {
             }
             val ok = buildEntity(builder, rec, layerColors, layerLinetypes)
             if (!ok) skipped++
-            if (ok && rec.type == "INSERT") {
+            if (ok && (rec.type == "INSERT" || rec.type == "ACAD_TABLE" || rec.type == "TABLE")) {
                 openInsert = builder.entityCount - 1
             } else {
                 // SEQEND 或任意非属性实体结束当前引用
@@ -163,6 +166,8 @@ class DxfParser(private val text: String) {
         val duration = System.currentTimeMillis() - start
         val model = builder.buildWithSkipped(blocks, duration, skipped, ltPatterns.toList())
         val validExt = ext != null && isValidExt(ext)
+        // 模型空间含多张并排图框时按图框分页（与 HiCAD 一致，替代布局页签）
+        val framePages = FrameSplitter.split(model)
         return DrawingModel(
             geometry = model.geometry,
             layers = model.layers,
@@ -173,7 +178,7 @@ class DxfParser(private val text: String) {
             skippedCount = model.skippedCount,
             stats = model.stats,
             linetypes = model.linetypes,
-            layouts = layouts,
+            layouts = if (framePages.isNotEmpty()) framePages else layouts,
         )
     }
 
@@ -309,6 +314,7 @@ class DxfParser(private val text: String) {
         val fontHint: Int,
         val widthFactor: Float,
         val fontFile: String,
+        val bigFontFile: String,
     )
 
     /** 线型名（大写）→ 线型表序号；CONTINUOUS/BYLAYER/BYBLOCK 与缺失项都映射到 0（实线）。 */
@@ -353,8 +359,9 @@ class DxfParser(private val text: String) {
     ): Boolean {
         val type = rec.type
         val layerName = rec.str(8) ?: "0"
-        // 62 组码缺失 = ByLayer，取图层表颜色；再缺失按 7（近黑）
-        val color = rec.int(62) ?: layerColors[layerName] ?: 7
+        // 真彩色（组码 420，DWG 经转换同样输出）优先；否则 62 组码缺失 = ByLayer，取图层表颜色；再缺失按 7（近黑）
+        val color = rec.int(420)?.takeIf { it > 0 }?.let { encodeTrueColor(it) }
+            ?: rec.int(62) ?: layerColors[layerName] ?: 7
         val width = rec.float(370) ?: 0f
         // 图层色必须用 TABLES 的 62，实体色只记录到实体上，避免首个实体色顶替图层色
         val layer = b.layerIndex(layerName, layerColors[layerName] ?: 7, false)
@@ -432,6 +439,7 @@ class DxfParser(private val text: String) {
                     obliqueSkew = styleInfos[rec.str(7)?.uppercase()]?.obliqueSkew ?: 0f,
                     fontHint = styleInfos[rec.str(7)?.uppercase()]?.fontHint ?: 0,
                     fontFile = styleInfos[rec.str(7)?.uppercase()]?.fontFile ?: "",
+                    bigFontFile = styleInfos[rec.str(7)?.uppercase()]?.bigFontFile ?: "",
                 )
                 true
             }
@@ -456,6 +464,7 @@ class DxfParser(private val text: String) {
                     obliqueSkew = st?.obliqueSkew ?: 0f,
                     fontHint = st?.fontHint ?: 0,
                     fontFile = st?.fontFile ?: "",
+                    bigFontFile = st?.bigFontFile ?: "",
                 )
                 true
             }
@@ -463,15 +472,27 @@ class DxfParser(private val text: String) {
                 val x = rec.float(10) ?: 0f; val y = rec.float(20) ?: 0f
                 val sx = rec.float(41) ?: 1f; val sy = rec.float(42) ?: sx
                 val rotation = rec.float(50) ?: 0f
-                // MINSERT 阵列：70/71 行列数，44/45 行列间距（块局部坐标）
-                val rows = maxOf(1, rec.int(70) ?: 1)
-                val cols = maxOf(1, rec.int(71) ?: 1)
-                val rowSpacing = rec.float(44) ?: 0f
-                val colSpacing = rec.float(45) ?: 0f
+                // MINSERT 阵列：DXF 规范 70=列数 71=行数 44=列距 45=行距（块局部坐标）
+                val cols = maxOf(1, rec.int(70) ?: 1)
+                val rows = maxOf(1, rec.int(71) ?: 1)
+                val colSpacing = rec.float(44) ?: 0f
+                val rowSpacing = rec.float(45) ?: 0f
                 val p = oPoint(x, y) // INSERT 任意法向的块内容旋转近似为仅变换插入点
                 // 插入点不代表块的实际范围，不计入边界（展开后由 BlockExpander 重算）
                 b.addGeometry(EntityType.INSERT, layer, color, width, floatArrayOf(p[0], p[1], p[0], p[1]), inBounds = false)
                 b.setInsertInfo(b.entityCount - 1, rec.str(2) ?: "", p[0], p[1], sx, sy, rotation, rows, cols, rowSpacing, colSpacing)
+                true
+            }
+            "ACAD_TABLE", "TABLE" -> {
+                // 表格以块引用绘制（组码 2 = 块名，与 HiCAD 一致）；明细栏属性由后续 ATTRIB 归属
+                val name = rec.str(2) ?: return false
+                if (name.isEmpty()) return false
+                val x = rec.float(10) ?: 0f; val y = rec.float(20) ?: 0f
+                val sx = rec.float(41) ?: 1f; val sy = rec.float(42) ?: sx
+                val rotation = rec.float(50) ?: 0f
+                val p = oPoint(x, y)
+                b.addGeometry(EntityType.INSERT, layer, color, width, floatArrayOf(p[0], p[1], p[0], p[1]), inBounds = false)
+                b.setInsertInfo(b.entityCount - 1, name, p[0], p[1], sx, sy, rotation)
                 true
             }
             "ELLIPSE" -> {
@@ -544,6 +565,28 @@ class DxfParser(private val text: String) {
                 true
             }
             "HATCH" -> hatchOutlines(rec, b, layer, color, width, ::o)
+            "OLE2FRAME", "IMAGE", "WIPEOUT" -> {
+                // 光栅/OLE 对象不含可解析的矢量数据：按 HiCAD 以边框矩形 + 说明文字占位显示
+                val box = placeholderBox(rec, type)
+                if (box == null || box[2] - box[0] < 0.5f || box[3] - box[1] < 0.5f) return false
+                val x1 = box[0]; val y1 = box[1]; val x2 = box[2]; val y2 = box[3]
+                b.addGeometry(
+                    EntityType.LWPOLYLINE, layer, color, width,
+                    o(floatArrayOf(x1, y1, x2, y1, x2, y2, x1, y2, x1, y1)),
+                )
+                val label = if (type == "OLE2FRAME") {
+                    "OLE 图片（内嵌对象，暂不支持显示）"
+                } else {
+                    "光栅图像（未内嵌，暂不支持显示）"
+                }
+                val hh = maxOf(0.8f, minOf(4f, (y2 - y1) * 0.12f))
+                b.addText(
+                    EntityType.TEXT, layer, color, label,
+                    x1 + (x2 - x1) * 0.02f, y1 + (y2 - y1) * 0.5f, hh,
+                    0f, 0, 1f, 0, 0f,
+                )
+                true
+            }
             "RAY", "XLINE", "POINT" -> {
                 // 暂存，待全局边界已知后裁剪渲染（见 appendAuxEntities）；
                 // 块内局部坐标无法与全局边界对齐、布局空间无全局边界，直接跳过
@@ -985,6 +1028,39 @@ class DxfParser(private val text: String) {
     }
 
     /**
+     * OLE2FRAME/IMAGE/WIPEOUT 占位框（世界坐标 xmin,ymin,xmax,ymax）。
+     * OLE2FRAME 用组码 10/20 左上、11/21 右下；IMAGE/WIPEOUT 用插入点 + U/V 矢量张成矩形。
+     */
+    private fun placeholderBox(rec: EntityRecord, type: String): FloatArray? {
+        if (type == "OLE2FRAME") {
+            val ax = rec.float(10) ?: return null
+            val ay = rec.float(20) ?: return null
+            val bx = rec.float(11) ?: return null
+            val by = rec.float(21) ?: return null
+            return floatArrayOf(minOf(ax, bx), minOf(ay, by), maxOf(ax, bx), maxOf(ay, by))
+        }
+        val px = rec.float(10) ?: return null
+        val py = rec.float(20) ?: return null
+        val ux = rec.float(11) ?: return null
+        val uy = rec.float(21) ?: return null
+        val vx = rec.float(12) ?: return null
+        val vy = rec.float(22) ?: return null
+        val xs = floatArrayOf(px, px + ux, px + ux + vx, px + vx)
+        val ys = floatArrayOf(py, py + uy, py + uy + vy, py + vy)
+        var x1 = Float.MAX_VALUE
+        var y1 = Float.MAX_VALUE
+        var x2 = -Float.MAX_VALUE
+        var y2 = -Float.MAX_VALUE
+        for (i in 0 until 4) {
+            if (xs[i] < x1) x1 = xs[i]
+            if (xs[i] > x2) x2 = xs[i]
+            if (ys[i] < y1) y1 = ys[i]
+            if (ys[i] > y2) y2 = ys[i]
+        }
+        return floatArrayOf(x1, y1, x2, y2)
+    }
+
+    /**
      * 旧式 POLYLINE 预处理：把后续 VERTEX 顶点并入 POLYLINE 记录，丢弃 SEQEND 与孤儿顶点。
      * VERTEX 标志 32=样条控制点帧：有拟合顶点时剔除，纯控制点时保留（直线段近似）。
      */
@@ -1005,15 +1081,16 @@ class DxfParser(private val text: String) {
             val normal = ArrayList<Pair<Int, String>>()
             val control = ArrayList<Pair<Int, String>>()
             var j = i + 1
-            while (j < records.size && records[j].type != "SEQEND") {
+            // 仅在紧邻的 VERTEX 范围内收集：遇到 SEQEND 或下一实体立即停止，
+            // 避免截断/缺 SEQEND 时吞掉后续实体。
+            while (j < records.size) {
                 val v = records[j]
-                if (v.type == "VERTEX" && v.section == rec.section) {
-                    val target = if ((v.int(70) ?: 0) and 32 == 0) normal else control
-                    target.add(Pair(10, v.str(10) ?: "0"))
-                    target.add(Pair(20, v.str(20) ?: "0"))
-                    // 凸度逐点保留，缺省 0 占位以保证与顶点对齐
-                    target.add(Pair(42, v.str(42) ?: "0"))
-                }
+                if (v.type != "VERTEX" || v.section != rec.section) break
+                val target = if ((v.int(70) ?: 0) and 32 == 0) normal else control
+                target.add(Pair(10, v.str(10) ?: "0"))
+                target.add(Pair(20, v.str(20) ?: "0"))
+                // 凸度逐点保留，缺省 0 占位以保证与顶点对齐
+                target.add(Pair(42, v.str(42) ?: "0"))
                 j++
             }
             val pts = if (normal.isNotEmpty()) normal else control
@@ -1022,7 +1099,7 @@ class DxfParser(private val text: String) {
             for (g in rec.groups) if (g.first != 10 && g.first != 20 && g.first != 30) groups.add(g)
             groups.addAll(pts)
             out.add(EntityRecord(rec.section, "POLYLINE", groups))
-            i = j + 1 // 跳过 SEQEND
+            i = if (j < records.size && records[j].type == "SEQEND") j + 1 else j
         }
         return out
     }
@@ -1121,8 +1198,10 @@ class DxfParser(private val text: String) {
 
         fun str(code: Int): String? = byCode[code]
         fun int(code: Int): Int? = byCode[code]?.trim()?.toIntOrNull()
-        fun float(code: Int): Float? = byCode[code]?.trim()?.toFloatOrNull()
-        fun allFloats(code: Int): List<Float> = groups.filter { it.first == code }.mapNotNull { it.second.trim().toFloatOrNull() }
+        fun float(code: Int): Float? = byCode[code]?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+        fun allFloats(code: Int): List<Float> =
+            groups.filter { it.first == code }
+                .mapNotNull { it.second.trim().toFloatOrNull()?.takeIf { f -> f.isFinite() } }
     }
 
     private fun lexEntities(lines: List<String>): List<EntityRecord> {
@@ -1132,14 +1211,14 @@ class DxfParser(private val text: String) {
         while (i + 1 < lines.size) {
             val code = lines[i].trim().toIntOrNull()
             if (code == null) { i++; continue }
-            val value = lines[i + 1]
+            val value = lines[i + 1].trim()
             i += 2
             when (code) {
                 0 -> when (value) {
                     "SECTION" -> {
                         // 下一对是段名
                         if (i + 1 < lines.size) {
-                            val name = lines[i + 1]
+                            val name = lines[i + 1].trim()
                             section = when (name) {
                                 "ENTITIES" -> Section.ENTITIES
                                 "BLOCKS" -> Section.BLOCKS

@@ -10,14 +10,14 @@ import kotlin.math.abs
  * Y 轴翻转内建（世界坐标 Y 向上，屏幕 Y 向下）。
  */
 class ViewMatrix(
-    var viewWidth: Float = 0f,
-    var viewHeight: Float = 0f,
-    var scale: Float = 1f,
-    var translateX: Float = 0f,
-    var translateY: Float = 0f,
+    @Volatile var viewWidth: Float = 0f,
+    @Volatile var viewHeight: Float = 0f,
+    @Volatile var scale: Float = 1f,
+    @Volatile var translateX: Float = 0f,
+    @Volatile var translateY: Float = 0f,
 ) {
     /** 适应屏幕时记录的基准 scale，作为缩放上下限的锚点（未适配前默认 1）。 */
-    var baseScale = 1f
+    @Volatile var baseScale = 1f
 
     val minScale: Float get() = baseScale * MIN_ZOOM
     val maxScale: Float get() = baseScale * MAX_ZOOM
@@ -44,7 +44,8 @@ class ViewMatrix(
         val oldScale = scale
         val newScale = (oldScale * factor).coerceIn(minScale, maxScale)
         if (abs(newScale - oldScale) < 1e-6f) return
-        val world = screenToWorld(focusX, focusY, scratchA)
+        // 局部数组：scratchA 会被渲染线程 visibleWorldRect 使用，UI 线程不能共用
+        val world = screenToWorld(focusX, focusY, FloatArray(2))
         scale = newScale
         translateX = focusX - world[0] * newScale
         translateY = focusY + world[1] * newScale
@@ -109,7 +110,9 @@ class ViewMatrix(
         scale: Float = this.scale,
         translateX: Float = this.translateX,
         translateY: Float = this.translateY,
-    ) = ViewMatrix(viewWidth, viewHeight, scale, translateX, translateY)
+    ) = ViewMatrix(viewWidth, viewHeight, scale, translateX, translateY).apply {
+        baseScale = this@ViewMatrix.baseScale
+    }
 
     private val scratchA = FloatArray(2)
     private val scratchB = FloatArray(2)

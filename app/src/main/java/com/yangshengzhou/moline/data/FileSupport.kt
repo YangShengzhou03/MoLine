@@ -80,7 +80,12 @@ object FileSupport {
         val file = snapshotFile(context, uri)
         val total = querySize(context, uri)
         val result: File? = synchronized(copyLock) {
-            val input = context.contentResolver.openInputStream(uri) ?: return null
+            val input = try {
+                context.contentResolver.openInputStream(uri)
+            } catch (t: Throwable) {
+                Log.w(TAG, "openInputStream failed: $uri", t)
+                null
+            } ?: return null
             try {
                 input.use { src ->
                     file.outputStream().use { output ->
@@ -103,7 +108,7 @@ object FileSupport {
                     }
                 }
                 file
-            } catch (it: Exception) {
+            } catch (it: Throwable) {
                 // 复制中断删除半截快照，避免下次误判为新鲜缓存
                 file.delete()
                 Log.w(TAG, "copyUriToFile failed: $uri", it)

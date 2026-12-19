@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.yangshengzhou.moline.core.ShxFonts
 import java.io.File
 
 /**
@@ -15,11 +16,14 @@ class FontStore(context: Context) {
 
     private val appContext = context.applicationContext
     private val dir: File = File(appContext.filesDir, "fonts")
-    private val cache = HashMap<String, Typeface?>()
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Typeface?>()
 
     companion object {
         /** 无字体命中时的默认字体（内置中文字体，非系统字体）。 */
         const val DEFAULT_FONT_NAME = "simfang.ttf"
+
+        /** 单个导入字体的体积上限（32MB）：超限拒绝，避免超大文件拖垮主线程/占满存储。 */
+        const val MAX_IMPORT_BYTES = 32L * 1024 * 1024
     }
 
     /** 内置字体：HiCAD 公开符号字体 + 中文字体（随 APK 打包）。 */
@@ -36,6 +40,14 @@ class FontStore(context: Context) {
                     target.outputStream().use { input.copyTo(it) }
                 }
             }
+        }
+    }
+
+    /** 启动时恢复已导入的 SHX 形文件到全局注册表（进程重启后仍需生效）。 */
+    fun restoreShx() {
+        if (!dir.exists()) return
+        dir.listFiles()?.filter { it.isFile && it.name.lowercase().endsWith(".shx") }?.forEach {
+            runCatching { ShxFonts.register(it.name, it.readBytes()) }
         }
     }
 
@@ -58,12 +70,28 @@ class FontStore(context: Context) {
         val raw = displayName(uri) ?: uri.lastPathSegment ?: return null
         val name = raw.substringAfterLast('/').substringAfterLast('\\')
         if (name.isBlank() || !name.lowercase().isFontFile()) return null
+        val size = fileSize(uri)
+        if (size != null && size > MAX_IMPORT_BYTES) return null
         val target = uniqueFile(dir, name)
         return try {
-            val input = appContext.contentResolver.openInputStream(uri) ?: return null
+            val input = try {
+                appContext.contentResolver.openInputStream(uri)
+            } catch (t: Throwable) {
+                null
+            } ?: return null
             input.use { src -> target.outputStream().use { src.copyTo(it) } }
+            // SHX 形文件需注册到全局注册表，渲染时按笔画绘制（非 TypeFace）
+            if (target.name.lowercase().endsWith(".shx")) {
+                val ok = runCatching {
+                    ShxFonts.register(target.name, target.readBytes())
+                }.getOrDefault(false)
+                if (!ok) {
+                    target.delete()
+                    return null
+                }
+            }
             target.name
-        } catch (it: Exception) {
+        } catch (it: Throwable) {
             // 导入失败删除半截文件，避免占用字体目录与后续误识别
             target.delete()
             null
@@ -74,6 +102,7 @@ class FontStore(context: Context) {
     fun delete(name: String) {
         if (isBuiltin(name)) return
         cache.remove(name)
+        ShxFonts.remove(name)
         File(dir, name).takeIf { it.exists() }?.delete()
     }
 
@@ -87,10 +116,19 @@ class FontStore(context: Context) {
         if (cache.containsKey(name)) return cache[name]
         if (isBuiltin(name)) ensureBuiltins()
         val f = File(dir, name)
-        val created = if (f.exists()) runCatching { Typeface.createFromFile(f) }.getOrNull() else null
+        val created = if (f.exists() && !name.lowercase().endsWith(".shx")) {
+            runCatching { Typeface.createFromFile(f) }.getOrNull()
+        } else null
         cache[name] = created
         return created
     }
+
+    private fun fileSize(uri: Uri): Long? = runCatching {
+        appContext.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0 && c.moveToFirst() && !c.isNull(idx)) c.getLong(idx) else null
+        }
+    }.getOrNull()
 
     private fun displayName(uri: Uri): String? = runCatching {
         appContext.contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -116,6 +154,6 @@ class FontStore(context: Context) {
 
     private fun String.isFontFile(): Boolean {
         val l = lowercase()
-        return l.endsWith(".ttf") || l.endsWith(".otf") || l.endsWith(".ttc")
+        return l.endsWith(".ttf") || l.endsWith(".otf") || l.endsWith(".ttc") || l.endsWith(".shx")
     }
 }

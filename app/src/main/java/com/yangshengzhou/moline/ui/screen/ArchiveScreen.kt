@@ -53,8 +53,8 @@ import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
 
-/** 压缩包内可打开条目。 */
-private data class ArchiveEntry(val name: String, val size: Long)
+/** 压缩包内可打开条目：[path] 为 ZIP 内原始路径（唯一），[name] 仅用于展示。 */
+private data class ArchiveEntry(val name: String, val path: String, val size: Long)
 
 /**
  * 压缩包浏览屏：仅支持 ZIP（系统 java.util.zip）。
@@ -124,13 +124,13 @@ fun ArchiveScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(entries, key = { it.name }) { entry ->
+                items(entries, key = { it.path }) { entry ->
                     ArchiveRow(
                         entry = entry,
                         onClick = {
                             scope.launch {
                                 val extracted = withContext(Dispatchers.IO) {
-                                    runCatching { extractEntry(context, file, entry.name) }.getOrNull()
+                                    runCatching { extractEntry(context, file, entry.path) }.getOrNull()
                                 }
                                 if (extracted != null) onOpenEntry(extracted, entry.name)
                             }
@@ -200,7 +200,8 @@ private fun readEntries(file: File): List<ArchiveEntry> {
             val name = e.name.substringAfterLast('/')
             if (name.isEmpty() || !ParseSupport.isSupportedDocument(name)) continue
             if (e.size > MAX_ENTRY_SIZE) continue
-            result += ArchiveEntry(name, if (e.size > 0) e.size else 0L)
+            // e.size 可能为 -1（未知），统一按 0 展示；解压阶段另有流式上限
+            result += ArchiveEntry(name, e.name, if (e.size > 0) e.size else 0L)
             if (result.size >= MAX_ENTRIES) break
         }
     }
@@ -218,8 +219,19 @@ private fun extractEntry(context: android.content.Context, file: File, entryName
         ZipFile(file).use { zip ->
             val entry = zip.getEntry(entryName) ?: error("entry missing")
             if (entry.size > MAX_ENTRY_SIZE) error("entry too large")
+            // 流式限流：entry.size 可能为 -1（未知），按实际读取量兜底，防超大条目写满磁盘
             zip.getInputStream(entry).use { input ->
-                out.outputStream().use { output -> input.copyTo(output) }
+                out.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_ENTRY_SIZE) error("entry too large")
+                        output.write(buf, 0, n)
+                    }
+                }
             }
         }
         out

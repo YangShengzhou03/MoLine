@@ -32,10 +32,21 @@ object Thumbnails {
 
     fun getCached(uri: String): Bitmap? = mem.get(key(uri))
 
-    /** 打包默认字体：缩略图等无字体下发场景的兜底，避免落到系统字族。 */
-    fun defaultTypeface(context: Context): Typeface? = runCatching {
-        Typeface.createFromAsset(context.assets, "fonts/${FontStore.DEFAULT_FONT_NAME}")
-    }.getOrNull()
+    /**
+     * 打包默认字体：缩略图等无字体下发场景的兜底，避免落到系统字族。
+     * 结果缓存，避免列表逐项组合时反复读 assets（主线程 IO）。
+     */
+    @Volatile
+    private var defaultCache: Typeface? = null
+
+    fun defaultTypeface(context: Context): Typeface? {
+        defaultCache?.let { return it }
+        val t = runCatching {
+            Typeface.createFromAsset(context.assets, "fonts/${FontStore.DEFAULT_FONT_NAME}")
+        }.getOrNull()
+        defaultCache = t
+        return t
+    }
 
     suspend fun load(
         context: Context,

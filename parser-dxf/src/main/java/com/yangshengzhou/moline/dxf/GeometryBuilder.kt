@@ -87,6 +87,7 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         obliqueSkew: Float = 0f,
         fontHint: Int = 0,
         fontFile: String = "",
+        bigFontFile: String = "",
     ) {
         // 文字实体在几何模型中占位（offset 指向当前顶点末尾，count=0）
         val entityIndex = typeList.size
@@ -101,7 +102,7 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         textList.add(
             TextEntity(
                 entityIndex, layer, content, x, y, height, rotation, align, color, widthFactor,
-                verticalAlign, fitWidth, obliqueSkew, fontHint, fontFile,
+                verticalAlign, fitWidth, obliqueSkew, fontHint, fontFile, bigFontFile,
             ),
         )
     }
@@ -170,10 +171,13 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         return DrawingModel(geometry, layers, blocks, inserts, bounds, null, skippedCount, ParseStats("DXF", durationMs, geometry.entityCount, skippedCount), linetypes)
     }
 
-    /** 供块定义内部复用：冻结动态缓冲为独立的紧凑几何模型。 */
+    /** 供块定义内部复用：冻结动态缓冲为独立的紧凑几何模型（不含 INSERT 记录）。 */
     fun buildGeometryOnly(): GeometryModel = freezeGeometry()
 
-    private fun freezeGeometry(): GeometryModel = GeometryModel(
+    /** 块定义专用：除几何外携带块内 INSERT 记录，供 BlockExpander 递归展开嵌套块。 */
+    fun buildBlockModel(): GeometryModel = freezeGeometry(inserts = insertBlocks.toList())
+
+    private fun freezeGeometry(inserts: List<InsertRecord> = emptyList()): GeometryModel = GeometryModel(
         vertices = vertexBuf.toFloatArray(),
         entityTypes = typeList.toIntArray(),
         entityOffsets = offsetList.toIntArray(),
@@ -183,5 +187,6 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         lineWidths = widthList.toFloatArray(),
         textEntities = textList,
         linetypeIds = ltList.toIntArray(),
+        inserts = inserts,
     )
 }

@@ -1,6 +1,7 @@
 package com.yangshengzhou.moline.core
 
 import java.util.HashMap
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -8,19 +9,29 @@ import kotlin.math.sin
 /**
  * 把 DrawingModel 中的 INSERT 记录展开成实际几何，供渲染使用。
  *
- * 只展开顶层 INSERT；块中嵌套的 INSERT 暂不递归（P0 范围）。
+ * 递归展开块中嵌套的 INSERT（带访问栈环检测与深度/规模上限，超限计入 skipped）；
  * 展开后的实体继承 INSERT 的图层；颜色保留块内实体自身的 ACI 色，
- * BYBLOCK(0) 的实体继承 INSERT 的颜色。
+ * BYBLOCK(0) 的实体继承 INSERT 的颜色。文字与 ATTRIB 旋度统一按弧度。
  */
 object BlockExpander {
+    /** 嵌套展开最大深度，防御异常深层嵌套。 */
+    private const val MAX_DEPTH = 16
+    /** MINSERT 单维阵列上限。 */
+    private const val MAX_CELLS = 4096
+    /** 单次 INSERT 展开的最大实体数，超出降级为单插入。 */
+    private const val MAX_EXPANDED_ENTITIES = 1_500_000
+
     fun expand(model: DrawingModel): DrawingModel {
         if (model.inserts.isEmpty() && model.layouts.all { it.inserts.isEmpty() }) return model
 
         val ms = expandSpace(model.geometry, model.inserts, model.blocks, model.skippedCount)
+        var layoutSkipped = 0
         val layouts = model.layouts.map { layout ->
             val res = expandSpace(layout.geometry, layout.inserts, model.blocks, 0)
+            layoutSkipped += res.skipped
             val bounds = computeBounds(res.geometry.vertices).takeIf { !it.isEmpty } ?: layout.bounds
-            LayoutPage(layout.name, res.geometry, emptyList(), bounds)
+            // 保留 INSERT 记录：BOM 属性提取依赖它（渲染层不使用）
+            LayoutPage(layout.name, res.geometry, layout.inserts, bounds)
         }
 
         val bounds = model.extBounds ?: computeBounds(ms.geometry.vertices)
@@ -28,18 +39,228 @@ object BlockExpander {
             geometry = ms.geometry,
             layers = model.layers,
             blocks = model.blocks,
-            inserts = emptyList(),
+            // 保留原始 INSERT 记录供 BOM 属性提取使用；几何已展开，渲染层不读该字段
+            inserts = model.inserts,
             bounds = bounds,
             extBounds = model.extBounds,
-            skippedCount = ms.skipped,
+            skippedCount = ms.skipped + layoutSkipped,
             stats = model.stats,
             linetypes = model.linetypes,
             layouts = layouts,
         )
     }
 
-    /** 展开单个空间（模型空间或布局）的 INSERT 记录；texts 随展开同步迁移。 */
     private class ExpandResult(val geometry: GeometryModel, val skipped: Int)
+
+    /** 仿射变换 (x,y) -> (a*x + b*y + tx, c*x + d*y + ty)。 */
+    private class Mat(
+        val a: Float,
+        val b: Float,
+        val c: Float,
+        val d: Float,
+        val tx: Float,
+        val ty: Float,
+    ) {
+        fun applyX(x: Float, y: Float): Float = a * x + b * y + tx
+        fun applyY(x: Float, y: Float): Float = c * x + d * y + ty
+
+        /** self ∘ other：先应用 other，再应用 self。 */
+        fun times(other: Mat): Mat = Mat(
+            a * other.a + b * other.c,
+            a * other.b + b * other.d,
+            c * other.a + d * other.c,
+            c * other.b + d * other.d,
+            a * other.tx + b * other.ty + tx,
+            c * other.tx + d * other.ty + ty,
+        )
+    }
+
+    private val UNIT = Mat(1f, 0f, 0f, 1f, 0f, 0f)
+
+    /** INSERT 变换：块局部坐标 p -> R·S·(p - base) + insertPos。 */
+    private fun insertMat(insert: InsertRecord, baseX: Float, baseY: Float): Mat {
+        val rot = Math.toRadians(insert.rotation.toDouble())
+        val c = cos(rot).toFloat()
+        val s = sin(rot).toFloat()
+        val a = c * insert.scaleX
+        val b = -s * insert.scaleY
+        val cc = s * insert.scaleX
+        val d = c * insert.scaleY
+        return Mat(
+            a, b, cc, d,
+            insert.x - (a * baseX + b * baseY),
+            insert.y - (cc * baseX + d * baseY),
+        )
+    }
+
+    /** 收集器：把展开结果写入紧凑布局，并统计产出/跳过数。 */
+    private class Emitter(
+        private val verts: ArrayList<Float>,
+        private val types: ArrayList<Int>,
+        private val offsets: ArrayList<Int>,
+        private val counts: ArrayList<Int>,
+        private val layerIds: ArrayList<Int>,
+        private val colors: ArrayList<Int>,
+        private val widths: ArrayList<Float>,
+        private val lts: ArrayList<Int>,
+        private val texts: ArrayList<TextEntity>,
+    ) {
+        var skipped = 0
+        var emitted = 0
+
+        fun emit(
+            type: Int,
+            src: FloatArray,
+            srcOffset: Int,
+            n: Int,
+            width: Float,
+            color: Int,
+            linetype: Int,
+            m: Mat,
+            layerIndex: Int,
+        ) {
+            types.add(type)
+            offsets.add(verts.size)
+            counts.add(n)
+            layerIds.add(layerIndex)
+            colors.add(color)
+            widths.add(width)
+            lts.add(linetype)
+            var i = 0
+            val nv = n * 2
+            while (i < nv) {
+                val x = src[srcOffset + i]
+                val y = src[srcOffset + i + 1]
+                verts.add(m.applyX(x, y))
+                verts.add(m.applyY(x, y))
+                i += 2
+            }
+            emitted++
+        }
+
+        fun emitText(t: TextEntity, m: Mat, rotDeg: Float, scale: Float, layerIndex: Int, insertColor: Int) {
+            texts.add(
+                t.copy(
+                    entityIndex = -1,
+                    layerIndex = layerIndex,
+                    insertX = m.applyX(t.insertX, t.insertY),
+                    insertY = m.applyY(t.insertX, t.insertY),
+                    height = t.height * scale,
+                    rotation = t.rotation + Math.toRadians(rotDeg.toDouble()).toFloat(),
+                    colorIndex = t.colorIndex.takeIf { isConcreteColor(it) } ?: insertColor,
+                    fitWidth = t.fitWidth * scale,
+                ),
+            )
+        }
+
+        fun addAttrib(a: Attrib, m: Mat, rotDeg: Float, scale: Float, layerIndex: Int, insertColor: Int) {
+            texts.add(
+                TextEntity(
+                    entityIndex = -1,
+                    layerIndex = layerIndex,
+                    content = a.value,
+                    insertX = m.applyX(a.x, a.y),
+                    insertY = m.applyY(a.x, a.y),
+                    height = (if (a.height > 0f) a.height else 2.5f) * scale,
+                    rotation = Math.toRadians((a.rotation + rotDeg).toDouble()).toFloat(),
+                    align = 0,
+                    colorIndex = insertColor,
+                    widthFactor = 1f,
+                    verticalAlign = 0,
+                    fitWidth = 0f,
+                    obliqueSkew = 0f,
+                    fontHint = 0,
+                ),
+            )
+        }
+    }
+
+    private fun emitInsert(
+        emitter: Emitter,
+        block: BlockDefinition,
+        insert: InsertRecord,
+        blocks: Map<String, BlockDefinition>,
+        stack: MutableSet<String>,
+        depth: Int,
+        parent: Mat,
+        parentRotDeg: Float,
+        parentScale: Float,
+        layerIndex: Int,
+        insertColor: Int,
+    ) {
+        if (!stack.add(block.name)) {
+            emitter.skipped++
+            return
+        }
+        if (depth > MAX_DEPTH) {
+            emitter.skipped++
+            stack.remove(block.name)
+            return
+        }
+        val bg = block.model
+        val local = insertMat(insert, block.baseX, block.baseY)
+        val m = parent.times(local)
+        val rotDeg = parentRotDeg + insert.rotation
+        val scale = parentScale * max(abs(insert.scaleX), abs(insert.scaleY))
+
+        val insertMap = HashMap<Int, InsertRecord>()
+        for (i in bg.inserts) insertMap[i.entityIndex] = i
+        val textMap = HashMap<Int, MutableList<TextEntity>>()
+        for (t in bg.textEntities) {
+            textMap.getOrPut(t.entityIndex) { ArrayList(2) }.add(t)
+        }
+
+        var rows = insert.rows.coerceIn(1, MAX_CELLS)
+        var cols = insert.cols.coerceIn(1, MAX_CELLS)
+        val cells = rows.toLong() * cols.toLong()
+        if (cells * bg.entityCount > MAX_EXPANDED_ENTITIES) {
+            emitter.skipped += (cells * bg.entityCount - bg.entityCount)
+                .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+            rows = 1
+            cols = 1
+        }
+
+        for (r in 0 until rows) {
+            for (col in 0 until cols) {
+                val cellMat = m.times(Mat(1f, 0f, 0f, 1f, col * insert.colSpacing, r * insert.rowSpacing))
+                for (e in 0 until bg.entityCount) {
+                    if (bg.entityTypes[e] == EntityType.INSERT.code) {
+                        val child = insertMap[e]
+                        if (child != null) {
+                            val childBlock = blocks[child.blockName]
+                            if (childBlock == null) {
+                                emitter.skipped++
+                            } else {
+                                emitInsert(
+                                    emitter, childBlock, child, blocks, stack, depth + 1,
+                                    cellMat, rotDeg, scale, layerIndex, insertColor,
+                                )
+                            }
+                            continue
+                        }
+                    }
+                    val off = bg.entityOffsets[e]
+                    val n = bg.entityCounts[e]
+                    val color = bg.colorIndices[e].takeIf { isConcreteColor(it) } ?: insertColor
+                    emitter.emit(
+                        bg.entityTypes[e], bg.vertices, off, n, bg.lineWidths[e],
+                        color, bg.linetypeOf(e), cellMat, layerIndex,
+                    )
+                    textMap[e]?.let { list ->
+                        for (t in list) emitter.emitText(t, cellMat, rotDeg, scale, layerIndex, insertColor)
+                    }
+                }
+            }
+        }
+
+        // 块引用携带的 ATTRIB 属性文字：坐标为块局部坐标，随 INSERT 变换到世界坐标；
+        // 不可见属性仅用于 BOM，不绘制。旋转为局部角 + INSERT 角（统一转弧度）。
+        for (a in insert.attribs) {
+            if (a.invisible || a.value.isEmpty()) continue
+            emitter.addAttrib(a, m, rotDeg, scale, layerIndex, insertColor)
+        }
+        stack.remove(block.name)
+    }
 
     private fun expandSpace(
         g: GeometryModel,
@@ -66,11 +287,17 @@ object BlockExpander {
             textMap.getOrPut(t.entityIndex) { ArrayList(2) }.add(t)
         }
 
+        val emitter = Emitter(verts, types, offsets, counts, layerIds, colors, widths, lts, texts)
+        val stack = HashSet<String>()
         for (e in 0 until g.entityCount) {
             val insert = insertMap[e]
             if (insert == null) {
-                appendEntity(g, e, 0f, 0f, 1f, 1f, 0f, verts, types, offsets, counts, layerIds, colors, widths)
-                lts.add(if (g.linetypeIds.size == g.entityCount) g.linetypeIds[e] else 0)
+                emitter.emit(
+                    g.entityTypes[e], g.vertices, g.entityOffsets[e], g.entityCounts[e],
+                    g.lineWidths[e], g.colorIndices[e],
+                    if (g.linetypeIds.size == g.entityCount) g.linetypeIds[e] else 0,
+                    UNIT, g.layerIds[e],
+                )
                 textMap[e]?.let { texts.addAll(it) }
                 continue
             }
@@ -79,18 +306,14 @@ object BlockExpander {
                 skipped++
                 continue
             }
-            val expanded = expandBlock(block, insert, texts, g.layerIds[e], g.colorIndices[e])
-            for (en in expanded) {
-                types.add(en.type)
-                offsets.add(verts.size)
-                counts.add(en.count)
-                layerIds.add(g.layerIds[e])
-                colors.add(en.color)
-                widths.add(en.width)
-                lts.add(en.linetype)
-                for (v in en.vertices) verts.add(v)
-            }
-            if (expanded.isEmpty()) skipped++
+            val layerIndex = g.layerIds[e]
+            val insertColor = g.colorIndices[e]
+            stack.clear()
+            val beforeEmitted = emitter.emitted
+            val beforeSkipped = emitter.skipped
+            emitInsert(emitter, block, insert, blocks, stack, 0, UNIT, 0f, 1f, layerIndex, insertColor)
+            skipped += emitter.skipped - beforeSkipped
+            if (emitter.emitted == beforeEmitted) skipped++
         }
 
         return ExpandResult(
@@ -109,167 +332,26 @@ object BlockExpander {
         )
     }
 
-    private class ExpandedEntity(
-        val type: Int,
-        val vertices: FloatArray,
-        val count: Int,
-        val width: Float,
-        val color: Int,
-        val linetype: Int,
-    )
-
-    private fun expandBlock(
-        block: BlockDefinition,
-        insert: InsertRecord,
-        texts: MutableList<TextEntity>,
-        layerIndex: Int,
-        insertColor: Int,
-    ): List<ExpandedEntity> {
-        val bg = block.model
-        val rot = Math.toRadians(insert.rotation.toDouble())
-        val c = cos(rot).toFloat()
-        val s = sin(rot).toFloat()
-        val sx = insert.scaleX
-        val sy = insert.scaleY
-        val tx = insert.x
-        val ty = insert.y
-        val rows = maxOf(1, insert.rows)
-        val cols = maxOf(1, insert.cols)
-        val out = ArrayList<ExpandedEntity>(bg.entityCount * rows * cols)
-        for (r in 0 until rows) {
-            for (col in 0 until cols) {
-                // MINSERT 行列间距作用于块局部坐标，随插入一起旋转缩放
-                val ox = col * insert.colSpacing
-                val oy = r * insert.rowSpacing
-                for (e in 0 until bg.entityCount) {
-                    val off = bg.entityOffsets[e]
-                    val n = bg.entityCounts[e]
-                    val nv = n * 2
-                    val tv = FloatArray(nv)
-                    var i = 0
-                    while (i < nv) {
-                        val x = (bg.vertices[off + i] + ox) * sx
-                        val y = (bg.vertices[off + i + 1] + oy) * sy
-                        tv[i] = x * c - y * s + tx
-                        tv[i + 1] = x * s + y * c + ty
-                        i += 2
-                    }
-                    // 块内实体保留自身颜色；BYBLOCK(0) 继承插入实体的颜色
-                    val color = bg.colorIndices[e].takeIf { it > 0 } ?: insertColor
-                    out.add(ExpandedEntity(bg.entityTypes[e], tv, n, bg.lineWidths[e], color, bg.linetypeOf(e)))
-                }
-            }
-        }
-        val textScale = max(kotlin.math.abs(sx), kotlin.math.abs(sy))
-        for (r in 0 until rows) {
-            for (col in 0 until cols) {
-                val ox = col * insert.colSpacing
-                val oy = r * insert.rowSpacing
-                for (t in bg.textEntities) {
-                    val x = (t.insertX + ox) * sx
-                    val y = (t.insertY + oy) * sy
-                    texts.add(
-                        TextEntity(
-                            entityIndex = -1,
-                            layerIndex = layerIndex,
-                            content = t.content,
-                            insertX = x * c - y * s + tx,
-                            insertY = x * s + y * c + ty,
-                            height = t.height * textScale,
-                            rotation = t.rotation + insert.rotation,
-                            align = t.align,
-                            colorIndex = t.colorIndex.takeIf { it > 0 } ?: insertColor,
-                            widthFactor = t.widthFactor,
-                            verticalAlign = t.verticalAlign,
-                            fitWidth = t.fitWidth * textScale,
-                            obliqueSkew = t.obliqueSkew,
-                            fontHint = t.fontHint,
-                            fontFile = t.fontFile,
-                        ),
-                    )
-                }
-            }
-        }
-        // 块引用携带的 ATTRIB 属性文字：坐标为世界坐标（DXF 中由 CAD 写为绝对位置），
-        // 直接输出；不可见属性仅用于 BOM，不绘制。
-        for (a in insert.attribs) {
-            if (a.invisible || a.value.isEmpty()) continue
-            texts.add(
-                TextEntity(
-                    entityIndex = -1,
-                    layerIndex = layerIndex,
-                    content = a.value,
-                    insertX = a.x,
-                    insertY = a.y,
-                    height = if (a.height > 0f) a.height else 2.5f,
-                    rotation = a.rotation,
-                    align = 0,
-                    colorIndex = insertColor,
-                    widthFactor = 1f,
-                    verticalAlign = 0,
-                    fitWidth = 0f,
-                    obliqueSkew = 0f,
-                    fontHint = 0,
-                ),
-            )
-        }
-        return out
-    }
-
-    private fun appendEntity(
-        g: GeometryModel,
-        e: Int,
-        tx: Float,
-        ty: Float,
-        sx: Float,
-        sy: Float,
-        rotation: Float,
-        verts: ArrayList<Float>,
-        types: ArrayList<Int>,
-        offsets: ArrayList<Int>,
-        counts: ArrayList<Int>,
-        layerIds: ArrayList<Int>,
-        colors: ArrayList<Int>,
-        widths: ArrayList<Float>,
-    ) {
-        val off = g.entityOffsets[e]
-        val n = g.entityCounts[e]
-        val rot = Math.toRadians(rotation.toDouble())
-        val c = cos(rot).toFloat()
-        val s = sin(rot).toFloat()
-        types.add(g.entityTypes[e])
-        offsets.add(verts.size)
-        counts.add(n)
-        layerIds.add(g.layerIds[e])
-        colors.add(g.colorIndices[e])
-        widths.add(g.lineWidths[e])
-        var i = 0
-        val nv = n * 2
-        while (i < nv) {
-            val x = g.vertices[off + i] * sx
-            val y = g.vertices[off + i + 1] * sy
-            verts.add(x * c - y * s + tx)
-            verts.add(x * s + y * c + ty)
-            i += 2
-        }
-    }
-
     private fun computeBounds(vertices: FloatArray): BoundingBox {
         if (vertices.isEmpty()) return BoundingBox(0f, 0f, 0f, 0f)
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE
         var maxY = -Float.MAX_VALUE
+        var seen = false
         var i = 0
-        while (i < vertices.size) {
+        while (i + 1 < vertices.size) {
             val x = vertices[i]
             val y = vertices[i + 1]
-            if (x < minX) minX = x
-            if (x > maxX) maxX = x
-            if (y < minY) minY = y
-            if (y > maxY) maxY = y
+            if (x.isFinite() && y.isFinite()) {
+                seen = true
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
             i += 2
         }
-        return BoundingBox(minX, minY, maxX, maxY)
+        return if (seen) BoundingBox(minX, minY, maxX, maxY) else BoundingBox(0f, 0f, 0f, 0f)
     }
 }

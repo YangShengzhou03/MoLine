@@ -15,16 +15,25 @@ import java.io.OutputStream
  * - v5：追加可选的官方范围 extBounds（DXF $EXTMIN/$EXTMAX，仅有效性边界）
  * - v6：追加线型表 + 实体线型序号（含块几何），文字追加倾斜与字族提示
  * - v7：追加布局（PaperSpace）表：每布局 = 名称 + 几何 + INSERT + 包围盒
+ * - v8：文字实体追加 fontFile（块/表格字体映射），修正 v7 漏写字段
+ * - v9：几何模型追加块内 INSERT 记录（嵌套块递归展开所需）
+ * - v10：布局页签支持图框分页（模型空间多图框切分），格式不变、仅作缓存失效
+ * - v11：文字实体追加 bigFontFile（SHX 大字体配对）
  *
  * 用于 parser 进程隔离时跨进程回传（ADR-005），也可作静态模型容器。
  */
 object LcgFormat {
     private const val MAGIC = 0x3247434C // "LCG2"
     /** 格式版本：解析缓存键包含它，升级格式后旧缓存自然失效。 */
-    const val VERSION = 7
+    const val VERSION = 11
 
     /** 单字符串上限：损坏缓存可能给出超大长度，直接分配会导致 OOM。 */
     private const val MAX_STRING_BYTES = 8 * 1024 * 1024
+    /** 计数上限：损坏/截断缓存给出的超大 count 必须先拒绝，避免巨数组 OOM。 */
+    private const val MAX_ENTITIES = 4_000_000
+    private const val MAX_VERTICES = 64_000_000
+    private const val MAX_TEXTS = 2_000_000
+    private const val MAX_LINTYPE_SEGS = 64_000
 
     fun write(file: File, model: DrawingModel) {
         // 缓冲必要：逐 float 直写 FileOutputStream 会产生海量系统调用，大图写入可从秒级劣化到分钟级
@@ -33,7 +42,7 @@ object LcgFormat {
 
     fun read(file: File): DrawingModel? = try {
         file.inputStream().buffered().use { read(it) }
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         null
     }
 
@@ -136,9 +145,17 @@ object LcgFormat {
         val blockCount = b.readInt()
         val insertCount = b.readInt()
         val linetypeCount = b.readInt()
+        require(entityCount in 0..MAX_ENTITIES) { "entityCount out of range: $entityCount" }
+        require(vertexCount in 0..MAX_VERTICES) { "vertexCount out of range: $vertexCount" }
+        require(textCount in 0..MAX_TEXTS) { "textCount out of range: $textCount" }
+        require(layerCount in 0..MAX_ENTITIES) { "layerCount out of range: $layerCount" }
+        require(blockCount in 0..MAX_ENTITIES) { "blockCount out of range: $blockCount" }
+        require(insertCount in 0..MAX_ENTITIES) { "insertCount out of range: $insertCount" }
+        require(linetypeCount in 0..MAX_ENTITIES) { "linetypeCount out of range: $linetypeCount" }
         val linetypes = ArrayList<FloatArray>(linetypeCount)
         repeat(linetypeCount) {
             val n = b.readInt()
+            require(n in 0..MAX_LINTYPE_SEGS) { "linetype segment count out of range: $n" }
             linetypes.add(FloatArray(n) { b.readFloat() })
         }
 
@@ -166,6 +183,7 @@ object LcgFormat {
             inserts.add(readInsert(b))
         }
         val layoutCount = b.readInt()
+        require(layoutCount in 0..MAX_ENTITIES) { "layoutCount out of range: $layoutCount" }
         val layouts = ArrayList<LayoutPage>(layoutCount)
         repeat(layoutCount) {
             val name = readString(b)
@@ -234,10 +252,29 @@ object LcgFormat {
             b.writeFloat(t.fitWidth)
             b.writeFloat(t.obliqueSkew)
             b.writeInt(t.fontHint)
+            writeString(b, t.fontFile)
+            writeString(b, t.bigFontFile)
+        }
+        b.writeInt(g.inserts.size)
+        for (i in g.inserts) {
+            b.writeInt(i.entityIndex)
+            writeString(b, i.blockName)
+            b.writeFloat(i.x)
+            b.writeFloat(i.y)
+            b.writeFloat(i.scaleX)
+            b.writeFloat(i.scaleY)
+            b.writeFloat(i.rotation)
+            b.writeInt(i.rows)
+            b.writeInt(i.cols)
+            b.writeFloat(i.rowSpacing)
+            b.writeFloat(i.colSpacing)
         }
     }
 
     private fun readGeometry(b: DataInputStream, entityCount: Int, vertexCount: Int, textCount: Int): GeometryModel {
+        require(entityCount in 0..MAX_ENTITIES) { "entityCount out of range: $entityCount" }
+        require(vertexCount in 0..MAX_VERTICES) { "vertexCount out of range: $vertexCount" }
+        require(textCount in 0..MAX_TEXTS) { "textCount out of range: $textCount" }
         val types = readIntArray(b, entityCount)
         val offsets = readIntArray(b, entityCount)
         val counts = readIntArray(b, entityCount)
@@ -264,10 +301,16 @@ object LcgFormat {
                     fitWidth = b.readFloat(),
                     obliqueSkew = b.readFloat(),
                     fontHint = b.readInt(),
+                    fontFile = readString(b),
+                    bigFontFile = readString(b),
                 ),
             )
         }
-        return GeometryModel(vertices, types, offsets, counts, layerIds, colors, widths, texts, lts)
+        val insertCount = b.readInt()
+        require(insertCount in 0..MAX_ENTITIES) { "insertCount out of range: $insertCount" }
+        val ins = ArrayList<InsertRecord>(insertCount)
+        repeat(insertCount) { ins.add(readInsert(b)) }
+        return GeometryModel(vertices, types, offsets, counts, layerIds, colors, widths, texts, lts, ins)
     }
 
     private fun writeIntArray(b: DataOutputStream, a: IntArray) {

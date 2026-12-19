@@ -42,6 +42,10 @@ class CadSurfaceView @JvmOverloads constructor(
     @Volatile private var pendingOverlay: MeasureOverlay? = null
     @Volatile private var pendingAnnotations: AnnotationLayer? = null
     @Volatile private var pendingSearch: FloatArray? = null
+    // 区分“未下发”与“下发 null 清除”：null 本身不能表达清除意图
+    @Volatile private var pendingOverlaySet = false
+    @Volatile private var pendingAnnotationsSet = false
+    @Volatile private var pendingSearchSet = false
     @Volatile private var pendingFit = false
 
     /** 待恢复的查看位置 [cx, cy, scale]；fit 应用后生效，避免被 fit 覆盖。 */
@@ -193,18 +197,21 @@ class CadSurfaceView @JvmOverloads constructor(
 
     fun setMeasureOverlay(overlay: MeasureOverlay?) {
         pendingOverlay = overlay
+        pendingOverlaySet = true
         requestRender()
     }
 
     /** 批注层：审图标记随画布渲染；传 null 清除。 */
     fun setAnnotations(layer: AnnotationLayer?) {
         pendingAnnotations = layer
+        pendingAnnotationsSet = true
         requestRender()
     }
 
     /** 文字搜索高亮框（世界坐标 minX,minY,maxX,maxY）；传 null 清除。 */
     fun setSearchHighlight(rect: FloatArray?) {
         pendingSearch = rect
+        pendingSearchSet = true
         requestRender()
     }
 
@@ -351,17 +358,21 @@ class CadSurfaceView @JvmOverloads constructor(
     private inner class RenderThread : Thread() {
         override fun run() {
             while (running) {
-                val shouldDraw: Boolean
-                synchronized(lock) {
-                    while (running && !dirty) {
-                        runCatching { lock.wait(200) }
+                try {
+                    val shouldDraw: Boolean
+                    synchronized(lock) {
+                        while (running && !dirty) {
+                            runCatching { lock.wait(200) }
+                        }
+                        shouldDraw = running && dirty
+                        if (shouldDraw) dirty = false
                     }
-                    shouldDraw = running && dirty
-                    if (shouldDraw) dirty = false
+                    if (!shouldDraw) continue
+                    applyPending()
+                    drawFrame()
+                } catch (_: Throwable) {
+                    // 任何渲染异常（含 Error）都不能杀死渲染线程，否则黑屏不可恢复
                 }
-                if (!shouldDraw) continue
-                applyPending()
-                drawFrame()
             }
         }
 
@@ -375,17 +386,20 @@ class CadSurfaceView @JvmOverloads constructor(
                 renderPipeline.setLayerFilter(it)
                 pendingHidden = null
             }
-            pendingOverlay?.let {
-                renderPipeline.overlay = it
+            if (pendingOverlaySet) {
+                renderPipeline.overlay = pendingOverlay
                 pendingOverlay = null
+                pendingOverlaySet = false
             }
-            pendingAnnotations?.let {
-                renderPipeline.annotations = it
+            if (pendingAnnotationsSet) {
+                renderPipeline.annotations = pendingAnnotations
                 pendingAnnotations = null
+                pendingAnnotationsSet = false
             }
-            pendingSearch?.let {
-                renderPipeline.searchHighlight = it
+            if (pendingSearchSet) {
+                renderPipeline.searchHighlight = pendingSearch
                 pendingSearch = null
+                pendingSearchSet = false
             }
             if (pendingFit) {
                 currentModel?.let {
@@ -418,10 +432,12 @@ class CadSurfaceView @JvmOverloads constructor(
                 val percent = (viewMatrix.scale / viewMatrix.baseScale * 100f).toInt()
                 if (percent != lastZoomPercent) {
                     lastZoomPercent = percent
-                    onZoomChanged?.invoke(percent)
+                    // 渲染线程回调必须切回主线程，避免上层直接操作 UI/Compose 状态
+                    val cb = onZoomChanged
+                    if (cb != null) post { cb(percent) }
                 }
-            } catch (_: Exception) {
-                // 忽略本帧，下一帧重试
+            } catch (_: Throwable) {
+                // 忽略本帧，下一帧重试；Error 同样不能杀线程
             }
         }
 

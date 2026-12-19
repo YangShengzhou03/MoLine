@@ -76,6 +76,18 @@ object BomExtractor {
         return sb.toString()
     }
 
-    private fun cell(s: String): String =
-        if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    private fun cell(s: String): String {
+        // CSV 公式注入防护：以 = + - @ 或制表/回车开头的内容在 Excel/WPS 中会被当作公式执行，
+        // 统一加单引号前缀转义为纯文本（不改变正常值）。
+        val neutralized = if (s.isNotEmpty() && (
+                s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' ||
+                    s[0] == '\t' || s[0] == '\r'
+                )
+        ) "'$s" else s
+        return if (neutralized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+            "\"" + neutralized.replace("\"", "\"\"") + "\""
+        } else {
+            neutralized
+        }
+    }
 }

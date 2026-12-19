@@ -40,7 +40,8 @@ class ParserService : Service() {
             override fun handleMessage(msg: Message) = handle(msg)
         }
         incoming = Messenger(worker)
-        cleanupStale()
+        // 清缓存含文件 IO，放工作线程，避免阻塞本进程主线程
+        Handler(workerThread.looper).post { cleanupStale() }
     }
 
     override fun onBind(intent: Intent): IBinder = incoming.binder
@@ -100,7 +101,8 @@ class ParserService : Service() {
             reply(msg, true, out.absolutePath, null, format, elapsedMs, keep = cached)
         } catch (t: Throwable) {
             Log.e(TAG, "parse crashed", t)
-            reply(msg, false, null, t.message ?: "crash", "", 0L)
+            // 崩溃路径下 Bundle/Message 分配也可能失败（如 OOM），不允许二次抛出
+            runCatching { reply(msg, false, null, t.message ?: "crash", "", 0L) }
         }
     }
 

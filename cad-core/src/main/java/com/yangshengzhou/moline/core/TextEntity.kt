@@ -28,4 +28,6 @@ data class TextEntity(
     val fontHint: Int = 0,
     /** STYLE 表原始字体文件名（如 romans.shx），供用户做字体替换；无样式时为空。 */
     val fontFile: String = "",
+    /** STYLE 表大字体文件名（如 gbcbig.shx），配合主字体绘制汉字；无则空。 */
+    val bigFontFile: String = "",
 )

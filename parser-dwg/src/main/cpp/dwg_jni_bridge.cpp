@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 #include <unordered_set>
+#include <mutex>
 
 #include "dwg.h"
 extern "C" {
@@ -18,12 +19,16 @@ namespace {
 
 Dwg_Data g_dwg;
 bool g_open = false;
+// 全局解码状态互斥：nativeConvert/nativeClose 可能被不同线程调用
+std::mutex g_mutex;
 
 } // namespace
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
     JNIEnv* env, jobject /*thiz*/, jstring jDwgPath, jstring jOutPath) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (!jDwgPath || !jOutPath) return -1;
   if (g_open) {
     dwg_free(&g_dwg);
     memset(&g_dwg, 0, sizeof(g_dwg));
@@ -69,7 +74,7 @@ Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
           || obj->type != DWG_TYPE_BLOCK_HEADER)
         continue;
       Dwg_Object_BLOCK_HEADER *hdr = obj->tio.object->tio.BLOCK_HEADER;
-      if (!hdr->name || hdr->name[0] != '*')
+      if (!hdr || !hdr->name || hdr->name[0] != '*')
         continue;
       // 首次出现直接登记；重复者改名，避免按名展开互相覆盖。
       if (seen.insert(std::string(hdr->name)).second)
@@ -112,6 +117,7 @@ Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
 extern "C" JNIEXPORT void JNICALL
 Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeClose(JNIEnv* /*env*/,
                                                        jobject /*thiz*/) {
+  std::lock_guard<std::mutex> lock(g_mutex);
   if (g_open) {
     dwg_free(&g_dwg);
     memset(&g_dwg, 0, sizeof(g_dwg));

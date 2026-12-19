@@ -64,7 +64,8 @@ class BlockExpanderTest {
         assertEquals(50f, v[1], 0.001f)
         assertEquals(101f, v[2], 0.001f)
         assertEquals(50f, v[3], 0.001f)
-        assertTrue(out.inserts.isEmpty())
+        // 展开后保留 INSERT 记录，供 BOM 属性提取使用（渲染层不再读该字段）
+        assertEquals(1, out.inserts.size)
         assertEquals(BoundingBox(100f, 50f, 101f, 50f), out.bounds)
     }
 

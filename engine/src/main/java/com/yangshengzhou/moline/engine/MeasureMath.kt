@@ -137,18 +137,19 @@ object MeasureMath {
      * 与 [length] 的区别仅在闭合语义（两点输入且 closed=true 时返回 0）。
      */
     fun polylineLength(points: FloatArray, closed: Boolean): Float {
-        if (points.size < 4) return 0f
+        // 按完整顶点数向下取整：奇数长度数组忽略末尾残缺分量，避免越界
+        val n = points.size / 2
+        if (n < 2) return 0f
         var sum = 0f
-        var i = 2
-        while (i < points.size) {
-            val dx = points[i] - points[i - 2]
-            val dy = points[i + 1] - points[i - 1]
+        var i = 1
+        while (i < n) {
+            val dx = points[i * 2] - points[(i - 1) * 2]
+            val dy = points[i * 2 + 1] - points[(i - 1) * 2 + 1]
             sum += hypot(dx, dy)
-            i += 2
+            i++
         }
-        if (closed && points.size >= 6) {
-            val n = points.size
-            sum += hypot(points[n - 2] - points[0], points[n - 1] - points[1])
+        if (closed && n >= 3) {
+            sum += hypot(points[(n - 1) * 2] - points[0], points[(n - 1) * 2 + 1] - points[1])
         }
         return sum.takeIf { it.isFinite() } ?: 0f
     }
@@ -267,6 +268,8 @@ object MeasureMath {
         var entityCount = 0
         for (e in candidates) {
             if (entityCount >= SNAP_MAX_ENTITIES) break
+            // 快照切换瞬间 R-tree 可能来自旧模型，跳过越界下标，绝不索引崩溃。
+            if (e < 0 || e >= g.entityCount) continue
             val n = g.entityCounts[e]
             if (n <= 0) continue
             entityCount++

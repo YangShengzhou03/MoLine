@@ -105,8 +105,11 @@ private fun ImageContent(file: File, kind: String) {
     var loading by remember(file) { mutableStateOf(true) }
     val decoded = produceState<DecodedImage?>(null, file) {
         val result = withContext(Dispatchers.IO) { decodeSampled(file, MAX_DIMENSION) }
+        val old = value
         value = result
         loading = false
+        // 切换文件/重新解码后回收旧位图，避免大图累积导致 OOM
+        old?.bitmap?.takeIf { !it.isRecycled }?.let { runCatching { it.recycle() } }
     }.value
 
     Box(
@@ -271,10 +274,23 @@ private fun PdfContent(file: File) {
     var loading by remember(file, pageIndex) { mutableStateOf(true) }
     val page = produceState<Bitmap?>(null, pageIndex, pdf) {
         loading = true
-        val rendered = withContext(Dispatchers.IO) { runCatching { renderPage(pdf.renderer, pageIndex) }.getOrNull() }
+        val rendered = withContext(Dispatchers.IO) {
+            runCatching { pdf.withLock { renderPage(pdf.renderer, pageIndex) } }.getOrNull()
+        }
+        val old = value
         value = rendered
         loading = false
+        // 翻页后回收上一页位图，避免长文档累积导致 OOM
+        if (old != null && old !== rendered) {
+            runCatching { old.recycle() }
+        }
     }.value
+    // 退出页签/翻页时回收当前页位图（produceState 已回收旧值，isRecycled 防重复）
+    DisposableEffect(pdf, pageIndex) {
+        onDispose {
+            page?.takeIf { !it.isRecycled }?.let { runCatching { it.recycle() } }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -344,7 +360,16 @@ private fun PdfContent(file: File) {
 /** PDF 渲染句柄：页面渲染期间持有渲染器与文件描述符，退出时统一释放。 */
 private class PdfHandle(val renderer: PdfRenderer, private val pfd: ParcelFileDescriptor) {
     val pageCount: Int = renderer.pageCount
-    fun close() {
+
+    /**
+     * PdfRenderer 非线程安全：页面 render 与退出时的 close 必须串行化，
+     * 否则组合退出瞬间若渲染仍在进行，两个线程会并发操作同一 native 句柄导致原生崩溃。
+     */
+    private val lock = Any()
+
+    fun <T> withLock(block: () -> T): T = synchronized(lock) { block() }
+
+    fun close() = withLock {
         runCatching { renderer.close() }
         runCatching { pfd.close() }
     }

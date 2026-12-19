@@ -45,7 +45,10 @@ class ParserClient(private val context: Context) {
         val reply = Messenger(object : Handler(Looper.getMainLooper()) {
             override fun handleMessage(msg: Message) {
                 if (msg.what != ParseContracts.MSG_RESULT) return
-                val d = msg.data
+                val d = msg.data ?: run {
+                    latch.countDown()
+                    return
+                }
                 format = d.getString(ParseContracts.EXTRA_FORMAT) ?: ""
                 durationMs = d.getLong(ParseContracts.EXTRA_DURATION_MS, 0L)
                 if (d.getBoolean(ParseContracts.EXTRA_OK)) {
@@ -98,13 +101,17 @@ class ParserClient(private val context: Context) {
         val file = result[0] ?: return ParseResult(null, remoteError ?: "parse failed")
         val parsed = try {
             LcgFormat.read(file)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "lcg read failed", e)
             null
         } finally {
             // 缓存文件要留给下次复用，只有本次新解析的临时结果才删除
             if (!keep) file.delete()
-        } ?: return ParseResult(null, "result conversion failed")
+        } ?: run {
+            // 坏缓存（截断/损坏）必须删除，否则会永久命中导致该图纸再也打不开
+            runCatching { file.delete() }
+            return ParseResult(null, "result conversion failed")
+        }
         // lcg 只承载模型；格式与耗时走消息 Bundle 回传（见 ParseContracts）
         return ParseResult(
             DrawingModel(

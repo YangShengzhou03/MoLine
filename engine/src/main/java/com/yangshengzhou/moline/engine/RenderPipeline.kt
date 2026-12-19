@@ -9,13 +9,17 @@ import android.graphics.PathEffect
 import android.graphics.Typeface
 import kotlin.math.floor
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.pow
 import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.EntityType
 import com.yangshengzhou.moline.core.GeometryModel
 import com.yangshengzhou.moline.core.HitTester
+import com.yangshengzhou.moline.core.isTrueColor
+import com.yangshengzhou.moline.core.trueColorRgb
 import com.yangshengzhou.moline.core.RTree
+import com.yangshengzhou.moline.core.ShxFonts
 import com.yangshengzhou.moline.core.TextEntity
 
 /**
@@ -31,13 +35,21 @@ import com.yangshengzhou.moline.core.TextEntity
  */
 class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
-    private var model: DrawingModel? = null
-    private var rtree: RTree? = null
-    private var hiddenLayers: Set<Int> = emptySet()
+    @Volatile private var hiddenLayers: Set<Int> = emptySet()
 
-    /** 线型渲染资源：与 model.linetypes 平行；setModel 时预构建，渲染线程只读无锁。 */
-    private var ltEffects: Array<PathEffect?> = emptyArray()
-    private var ltPeriods: FloatArray = FloatArray(0)
+    /**
+     * 渲染快照：几何模型 + R-tree + 线型资源作为一个整体原子发布。
+     * UI 线程的 pick/snap 与渲染线程的 draw 都读取同一快照引用，
+     * 避免 setModel 重建 R-tree 期间出现「新几何 + 旧树」下标越界。
+     */
+    private class Snapshot(
+        val model: DrawingModel,
+        val rtree: RTree,
+        val ltEffects: Array<PathEffect?>,
+        val ltPeriods: FloatArray,
+    )
+
+    @Volatile private var snapshot: Snapshot? = null
 
     /** 覆盖层：测量取点 + 属性选中；由渲染线程读取（volatile 快照）。 */
     @Volatile
@@ -104,6 +116,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
     }
     private val entityPath = Path()
     private val annotationPath = Path()
+    private val shxPath = Path()
     private val scratch = FloatArray(2)
     private val scratch2 = FloatArray(2)
     private val compareVisibleScratch = ArrayList<Int>(128)
@@ -146,9 +159,12 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
     }
 
     fun setModel(model: DrawingModel): RenderPipeline {
-        this.model = model
-        this.rtree = RTree.build({ i -> model.geometry.boundsOf(i) }, model.entityCount)
-        buildLinetypeEffects(model)
+        val rtree = RTree.build({ i -> model.geometry.boundsOf(i) }, model.entityCount)
+        val effects = arrayOfNulls<PathEffect?>(model.linetypes.size)
+        val periods = FloatArray(model.linetypes.size)
+        buildLinetypeEffects(model, effects, periods)
+        // 先构建完所有派生资源，最后一次赋值发布；读取方只会看到完整快照。
+        snapshot = Snapshot(model, rtree, effects, periods)
         return this
     }
 
@@ -157,10 +173,12 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
      * LTYPE 49 段序列按奇偶映射为 DashPathEffect 的 on/off 交替区间，
      * 0 长度点段以 0.01 世界单位近似（点画线视觉等效）。
      */
-    private fun buildLinetypeEffects(model: DrawingModel) {
+    private fun buildLinetypeEffects(
+        model: DrawingModel,
+        effects: Array<PathEffect?>,
+        periods: FloatArray,
+    ) {
         val patterns = model.linetypes
-        ltEffects = arrayOfNulls(patterns.size)
-        ltPeriods = FloatArray(patterns.size)
         for (id in 1 until patterns.size) {
             val items = patterns[id]
             if (items.size < 2) continue
@@ -174,8 +192,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
                 period += seg
             }
             if (period <= 0f) continue
-            ltPeriods[id] = period
-            ltEffects[id] = DashPathEffect(intervals, 0f)
+            periods[id] = period
+            effects[id] = DashPathEffect(intervals, 0f)
         }
     }
 
@@ -234,7 +252,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         overlayFillPaint.color = (brandInk and 0x00FFFFFF) or 0x2E000000
         selectionStrokePaint.color = brandInk
         selectionFillPaint.color = 0x33000000 or (brandInk and 0xFFFFFF)
-        val m = model ?: return
+        val m = snapshot?.model ?: return
         val vm = viewMatrix
         val g = m.geometry
         if (g.entityCount == 0) return
@@ -245,7 +263,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val rect = vm.visibleWorldRect()
         val viewBox = BoundingBox(rect[0], rect[1], rect[2], rect[3])
 
-        val rt = rtree
+        val rt = snapshot?.rtree
         val visible = visibleScratch
         visible.clear()
         if (rt != null) {
@@ -404,24 +422,27 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
     private fun dashEffectFor(m: DrawingModel, ltId: Int, scale: Float, type: EntityType): PathEffect? {
         if (lodLevel >= 1) return null
         if (ltId <= 0 || type == EntityType.SOLID) return null
-        if (ltId >= ltEffects.size) return null
-        if (ltPeriods[ltId] * scale < MIN_DASH_PX) return null
-        return ltEffects[ltId]
+        val snap = snapshot ?: return null
+        if (ltId >= snap.ltEffects.size) return null
+        if (snap.ltPeriods[ltId] * scale < MIN_DASH_PX) return null
+        return snap.ltEffects[ltId]
     }
 
     /** 实体显示色：实体色缺省时取图层色，ACI 7/255（白）按画布底色反相为墨线色。 */
     private fun entityColor(m: DrawingModel, entityIndex: Int): Int {
         val g = m.geometry
         val layerAci = m.layers.getOrNull(g.layerOf(entityIndex))?.colorIndex ?: 7
-        val aci = g.colorIndices[entityIndex]
-        return displayColor(if (aci <= 0 || aci == 256) layerAci else aci)
+        val c = g.colorIndices[entityIndex]
+        if (isTrueColor(c)) return 0xFF000000.toInt() or trueColorRgb(c)
+        return displayColor(if (c <= 0 || c == 256) layerAci else c)
     }
 
     /** 文字显示色：与几何实体同一套 ACI 规则。 */
     private fun textColor(m: DrawingModel, text: TextEntity): Int {
         val layerAci = m.layers.getOrNull(text.layerIndex)?.colorIndex ?: 7
-        val aci = text.colorIndex
-        return displayColor(if (aci <= 0 || aci == 256) layerAci else aci)
+        val c = text.colorIndex
+        if (isTrueColor(c)) return 0xFF000000.toInt() or trueColorRgb(c)
+        return displayColor(if (c <= 0 || c == 256) layerAci else c)
     }
 
     /** ACI → 画布 RGB：白色系随底色反相（白底显黑 / 黑底显白）；深色底用提亮调色板保证可读。 */
@@ -462,6 +483,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             val lines = text.content.split('\n')
             // 行距取 AutoCAD 默认单倍行距 ≈ 1.66 倍字高
             val lineHeight = size * 1.66f
+            val widthFactor = if (text.widthFactor > 0f) text.widthFactor else 1f
+            val rotDeg = -Math.toDegrees(text.rotation.toDouble()).toFloat()
 
             // 垂直对齐偏移（随文字旋转的本地坐标）：基线/底=0，中=块中心对锚点，顶=锚点在块顶
             val dy = when (text.verticalAlign) {
@@ -470,6 +493,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
                 1 -> -(lines.size - 1) * lineHeight
                 else -> 0f
             }
+
+            // 已导入 SHX：用形文件笔画本体绘制（与 AutoCAD 单线字一致），未导入走 TrueType 替换
+            if (drawShxText(canvas, m, text, sx, sy, size, dy, lineHeight, scale, widthFactor, rotDeg)) continue
 
             textPaint.color = textColor(m, text)
             textPaint.textSize = size
@@ -484,8 +510,6 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             // FIT/ALIGNED 拉伸：按两点距与实际字宽之比水平缩放；普通文字用字宽因子
             // （先复位缩放再测量，避免上一实体残留的 textScaleX 影响测宽）
             textPaint.textScaleX = 1f
-            // 宽度因子缺失（0）按 1 处理；拉伸比限制在 0.25~4，避免异常值把文字拉成条带
-            val widthFactor = if (text.widthFactor > 0f) text.widthFactor else 1f
             val stretch: Float = if (text.fitWidth > 0f) {
                 val measured = textPaint.measureText(lines.firstOrNull() ?: "")
                 if (measured > 0f) (text.fitWidth * scale / measured).coerceIn(0.25f, 4f) else 1f
@@ -493,7 +517,6 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
                 widthFactor.coerceIn(0.25f, 4f)
             }
             textPaint.textScaleX = stretch
-            val rotDeg = -Math.toDegrees(text.rotation.toDouble()).toFloat()
             canvas.save()
             canvas.rotate(rotDeg, sx, sy)
             for ((i, line) in lines.withIndex()) {
@@ -502,6 +525,67 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             }
             canvas.restore()
         }
+    }
+
+    /**
+     * 已导入 SHX 形文件的本体笔画绘制（屏幕坐标）。
+     * 返回 false 表示未命中 SHX，调用方回退到 TrueType 替换字体。
+     */
+    private fun drawShxText(
+        canvas: Canvas,
+        m: DrawingModel,
+        text: TextEntity,
+        sx: Float,
+        sy: Float,
+        size: Float,
+        dy: Float,
+        lineHeight: Float,
+        scale: Float,
+        widthFactor: Float,
+        rotDeg: Float,
+    ): Boolean {
+        val font = ShxFonts.get(text.fontFile) ?: return false
+        val big = if (text.bigFontFile.isNotEmpty()) ShxFonts.get(text.bigFontFile) else ShxFonts.bigFontFor(text.fontFile)
+        val color = textColor(m, text)
+        linePaint.color = color
+        linePaint.strokeWidth = max(0.8f, size * 0.07f)
+        canvas.save()
+        canvas.rotate(rotDeg, sx, sy)
+        val lines = text.content.split('\n')
+        for ((i, line) in lines.withIndex()) {
+            val run = font.measure(line, size, big, widthFactor) ?: continue
+            val stretch = if (text.fitWidth > 0f && run.advance > 0f) {
+                (text.fitWidth * scale / run.advance).coerceIn(0.25f, 4f)
+            } else {
+                widthFactor.coerceIn(0.25f, 4f)
+            }
+            val alignOffset = when (text.align) {
+                1 -> -run.advance / 2f
+                2 -> -run.advance
+                else -> 0f
+            }
+            canvas.save()
+            canvas.translate(sx + alignOffset, sy + dy + i * lineHeight)
+            // 字形坐标为 y 向上，画布 y 向下：翻转后按笔画绘制
+            canvas.scale(stretch, -1f)
+            canvas.skew(text.obliqueSkew, 0f)
+            for (glyph in run.glyphs) {
+                for (poly in glyph.strokes) {
+                    if (poly.size < 4) continue
+                    shxPath.reset()
+                    shxPath.moveTo(poly[0], poly[1])
+                    var k = 2
+                    while (k + 1 < poly.size) {
+                        shxPath.lineTo(poly[k], poly[k + 1])
+                        k += 2
+                    }
+                    canvas.drawPath(shxPath, linePaint)
+                }
+            }
+            canvas.restore()
+        }
+        canvas.restore()
+        return true
     }
 
     /** 当前帧批注红：深色底亮红 / 白底深红，保证两种画布下都醒目。 */
@@ -722,7 +806,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val ov = overlay ?: return
         val idx = ov.selection
         if (idx < 0) return
-        val g = model?.geometry ?: return
+        val g = snapshot?.model?.geometry ?: return
         if (idx >= g.entityCount) return
 
         selectionStrokePaint.strokeWidth = 2f / scale
@@ -737,14 +821,14 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
     /** 世界坐标点 → 最近实体（ADR-013）。 */
     fun pick(x: Float, y: Float, tol: Float): HitTester.PickResult? {
-        val g = model?.geometry ?: return null
-        return HitTester.pick(g, x, y, tol, rtree)
+        val s = snapshot ?: return null
+        return HitTester.pick(s.model.geometry, x, y, tol, s.rtree)
     }
 
     /** 对象捕捉：世界坐标点附近找端点 / 中点 / 交点 / 圆心，返回最近候选。 */
     fun snap(x: Float, y: Float, tol: Float): MeasureMath.SnapCandidate? {
-        val g = model?.geometry ?: return null
-        return MeasureMath.snapPoint(g, x, y, tol, rtree)
+        val s = snapshot ?: return null
+        return MeasureMath.snapPoint(s.model.geometry, x, y, tol, s.rtree)
     }
 
     /** 构建实体路径；返回是否需要填充。 */

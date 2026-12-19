@@ -35,6 +35,9 @@ object HpglParser {
     /** HPGL 标签默认终止符 ETX（ASCII 3）。 */
     private const val ETX: Char = 3.toChar()
 
+    /** 单条圆弧离散的最大段数，防止异常大扫角导致超大数组分配。 */
+    private const val MAX_ARC_SEGMENTS = 4096
+
     fun parse(bytes: ByteArray): DrawingModel {
         val builder = GeometryBuilder()
         // 全部 HPGL 实体归入默认 0 层，颜色 7（近黑）
@@ -42,8 +45,8 @@ object HpglParser {
         if (bytes.isNotEmpty()) {
             try {
                 parseStream(String(bytes, Charsets.ISO_8859_1), builder, layer)
-            } catch (_: Exception) {
-                // 解析过程任何异常都降级为“已解析的部分”，不抛给调用方
+            } catch (_: Throwable) {
+                // 解析过程任何异常（含 Error）都降级为“已解析的部分”，不抛给调用方
             }
         }
         return finish(builder, bytes.size.toLong())
@@ -73,6 +76,7 @@ object HpglParser {
         var relative = false
 
         fun addLine(x1: Float, y1: Float, x2: Float, y2: Float) {
+            if (!x1.isFinite() || !y1.isFinite() || !x2.isFinite() || !y2.isFinite()) return
             if (x1 == x2 && y1 == y2) return
             b.addGeometry(EntityType.LINE, layer, 7, 0f, floatArrayOf(x1, y1, x2, y2))
         }
@@ -98,9 +102,9 @@ object HpglParser {
         fun handleArc(rest: String, centerRelative: Boolean) {
             val parts = rest.split(',')
             if (parts.size < 3) return
-            val cxr = parts[0].trim().toFloatOrNull() ?: return
-            val cyr = parts[1].trim().toFloatOrNull() ?: return
-            val sweepDeg = parts[2].trim().toFloatOrNull() ?: return
+            val cxr = parts[0].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return
+            val cyr = parts[1].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return
+            val sweepDeg = parts[2].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return
             val cxRaw = if (centerRelative) curX + cxr else cxr
             val cyRaw = if (centerRelative) curY + cyr else cyr
             val cx = cxRaw * UNIT_MM
@@ -112,8 +116,9 @@ object HpglParser {
             val r = sqrt(dx * dx + dy * dy)
             if (r <= 0f || !r.isFinite()) return
             val start = atan2(dy.toDouble(), dx.toDouble())
-            // 扫角为 0 表示整圆
-            val sweepRad = if (sweepDeg == 0f) TWO_PI else Math.toRadians(sweepDeg.toDouble())
+            // 扫角为 0 表示整圆；钳制到 [0, 4π]，防止异常大扫角导致离散点数爆炸
+            val sweepRad = if (sweepDeg == 0f) TWO_PI
+            else abs(Math.toRadians(sweepDeg.toDouble())).coerceIn(0.0, TWO_PI * 2.0)
             val end = start - sweepRad
             appendArc(b, layer, cx, cy, r, start, end)
         }
@@ -195,8 +200,7 @@ object HpglParser {
         a1: Double,
     ) {
         val sweep = abs(a1 - a0)
-        var n = ceil(sweep / Math.toRadians(ARC_STEP_DEG)).toInt()
-        if (n < 1) n = 1
+        var n = ceil(sweep / Math.toRadians(ARC_STEP_DEG)).toInt().coerceIn(1, MAX_ARC_SEGMENTS)
         val pts = FloatArray((n + 1) * 2)
         for (i in 0..n) {
             val a = a0 + (a1 - a0) * i / n
@@ -215,7 +219,7 @@ object HpglParser {
         while (i + 1 < parts.size) {
             val x = parts[i].trim().toFloatOrNull()
             val y = parts[i + 1].trim().toFloatOrNull()
-            if (x != null && y != null) {
+            if (x != null && y != null && x.isFinite() && y.isFinite()) {
                 out.add(x)
                 out.add(y)
             }

@@ -10,10 +10,11 @@ class DrawingRepository(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("leafcad_records", Context.MODE_PRIVATE)
 
-    fun all(): List<DrawingRecord> = read()
+    fun all(): List<DrawingRecord> = readRaw() ?: emptyList()
 
     fun touch(uri: String, name: String) {
-        val list = read().toMutableList()
+        // 记录数据损坏时拒绝写入，避免把整表清空（静默保留原数据）
+        val list = readRaw()?.toMutableList() ?: return
         val index = list.indexOfFirst { it.uri == uri }
         val record = if (index >= 0) {
             list[index].copy(lastOpened = System.currentTimeMillis())
@@ -25,7 +26,7 @@ class DrawingRepository(context: Context) {
     }
 
     fun setFavorite(uri: String, favorite: Boolean) {
-        val list = read().toMutableList()
+        val list = readRaw()?.toMutableList() ?: return
         val index = list.indexOfFirst { it.uri == uri }
         if (index >= 0) {
             list[index] = list[index].copy(favorite = favorite)
@@ -35,26 +36,31 @@ class DrawingRepository(context: Context) {
 
     /** 从记录中移除一条（不影响本地文件本身）。 */
     fun remove(uri: String) {
-        write(read().filterNot { it.uri == uri })
+        readRaw()?.let { write(it.filterNot { r -> r.uri == uri }) }
     }
 
     fun clearHistory() {
-        write(read().filter { it.favorite })
+        readRaw()?.let { write(it.filter { r -> r.favorite }) }
     }
 
-    private fun read(): List<DrawingRecord> = runCatching {
+    /** 读取记录；JSON 损坏返回 null（与“无记录”空列表区分，防止误清空）。 */
+    private fun readRaw(): List<DrawingRecord>? {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
-        val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val obj = array.getJSONObject(i)
-            DrawingRecord(
-                uri = obj.getString("uri"),
-                name = obj.optString("name", obj.getString("uri")),
-                lastOpened = obj.optLong("lastOpened", 0L),
-                favorite = obj.optBoolean("favorite", false),
-            )
-        }
-    }.getOrDefault(emptyList())
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val obj = array.getJSONObject(i)
+                DrawingRecord(
+                    uri = obj.getString("uri"),
+                    name = obj.optString("name", obj.getString("uri")),
+                    lastOpened = obj.optLong("lastOpened", 0L),
+                    favorite = obj.optBoolean("favorite", false),
+                )
+            }
+        }.getOrNull()
+            // 历史/损坏数据可能含重复 uri；渲染层以 uri 为 Compose key，重复会崩溃。
+            ?.distinctBy { it.uri }
+    }
 
     private fun write(list: List<DrawingRecord>) {
         val array = JSONArray()

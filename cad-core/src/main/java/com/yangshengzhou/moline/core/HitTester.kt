@@ -39,6 +39,8 @@ object HitTester {
         var best: PickResult? = null
         var bestDist = tol
         for (e in candidates) {
+            // 快照切换瞬间 R-tree 可能来自旧模型，跳过越界下标，绝不索引崩溃。
+            if (e < 0 || e >= g.entityCount) continue
             val d = distanceToEntity(g, e, x, y)
             if (d <= bestDist) {
                 bestDist = d

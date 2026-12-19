@@ -259,10 +259,14 @@ fun ViewerScreen(
     var drawStart by remember { mutableStateOf<Pair<Float, Float>?>(null) }
 
     // 当前生效模型：模型空间或布局页（布局与宿主共享图层/块/线型表）
-    val activeModel: DrawingModel? = when {
-        model == null -> null
-        layoutIndex == 0 -> model
-        else -> model.layouts.getOrNull(layoutIndex - 1)?.toModel(model)
+    // 布局页模型按 (图纸, 页签) 缓存：DrawingModel 未重写 equals，
+    // 若每次重组都 toModel 生成新实例，会让 setModel 反复重建 R-tree 并重置视图。
+    val activeModel: DrawingModel? = remember(model, layoutIndex) {
+        when {
+            model == null -> null
+            layoutIndex == 0 -> model
+            else -> model.layouts.getOrNull(layoutIndex - 1)?.toModel(model)
+        }
     }
     val layoutNames: List<String> = model?.layouts?.map { it.name } ?: emptyList()
 

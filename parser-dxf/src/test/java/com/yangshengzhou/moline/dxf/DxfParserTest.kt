@@ -2,6 +2,8 @@ package com.yangshengzhou.moline.dxf
 
 import com.yangshengzhou.moline.core.BlockExpander
 import com.yangshengzhou.moline.core.EntityType
+import com.yangshengzhou.moline.core.isTrueColor
+import com.yangshengzhou.moline.core.trueColorRgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -434,6 +436,28 @@ class DxfParserTest {
     }
 
     @Test
+    fun parsesTrueColorGroup420() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("62"); appendLine("1")
+            appendLine("420"); appendLine("16711680")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("5.0")
+            appendLine("21"); appendLine("5.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        val c = model.geometry.colorIndices[0]
+        assertTrue(isTrueColor(c))
+        assertEquals(0xFF0000, trueColorRgb(c))
+    }
+
+    @Test
     fun parsesLeaderAsPolyline() {
         val dxf = buildString {
             appendLine("0"); appendLine("SECTION")
@@ -517,7 +541,7 @@ class DxfParserTest {
         assertEquals(1, model.inserts.size)
         assertEquals(2, model.inserts[0].rows)
         assertEquals(2, model.inserts[0].cols)
-        // 2 行 × 2 列展开为 4 个实体，行距 10 沿 Y、列距 20 沿 X
+        // 2 行 × 2 列展开为 4 个实体，列距 10 沿 X、行距 20 沿 Y（DXF 组码 44/45 语义）
         val expanded = BlockExpander.expand(model)
         assertEquals(4, expanded.entityCount)
         val xs = mutableListOf<Float>()
@@ -527,8 +551,8 @@ class DxfParserTest {
             xs.add(expanded.geometry.vertices[off])
             ys.add(expanded.geometry.vertices[off + 1])
         }
-        assertTrue(xs.contains(100f)); assertTrue(xs.contains(120f))
-        assertTrue(ys.contains(100f)); assertTrue(ys.contains(110f))
+        assertTrue(xs.contains(100f)); assertTrue(xs.contains(110f))
+        assertTrue(ys.contains(100f)); assertTrue(ys.contains(120f))
     }
 
     @Test
@@ -745,5 +769,101 @@ class DxfParserTest {
         assertEquals("名称" to "双开门", attribs[0].tag to attribs[0].value)
         assertEquals("宽度" to "2400", attribs[1].tag to attribs[1].value)
         assertEquals(5f, attribs[0].height, 1e-4f)
+    }
+
+    @Test
+    fun rendersOleImageWipeoutAsPlaceholderRectAndLabel() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            // OLE2FRAME：10/20 左上 (100,200)，11/21 右下 (300,100)
+            appendLine("0"); appendLine("OLE2FRAME")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("200.0")
+            appendLine("11"); appendLine("300.0")
+            appendLine("21"); appendLine("100.0")
+            // IMAGE：插入点 + U/V 矢量张成 100×50 矩形
+            appendLine("0"); appendLine("IMAGE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("100.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("12"); appendLine("0.0")
+            appendLine("22"); appendLine("50.0")
+            // WIPEOUT：同上
+            appendLine("0"); appendLine("WIPEOUT")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("500.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("60.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("12"); appendLine("0.0")
+            appendLine("22"); appendLine("40.0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        // 每个对象 = 1 个闭合占位矩形 + 1 条说明文字
+        assertEquals(6, model.entityCount)
+        var rects = 0
+        for (e in 0 until model.entityCount) {
+            if (model.geometry.typeOf(e) == EntityType.LWPOLYLINE) {
+                rects++
+                assertEquals(5, model.geometry.entityCounts[e])
+            }
+        }
+        assertEquals(3, rects)
+        assertEquals(3, model.geometry.textEntities.size)
+        assertTrue(model.geometry.textEntities.all { it.content.contains("暂不支持显示") })
+        // IMAGE 位于原点，占位框外接盒即整体边界
+        assertEquals(0f, model.bounds.minX, 1e-3f)
+        assertEquals(0f, model.bounds.minY, 1e-3f)
+        assertEquals(560f, model.bounds.maxX, 1e-3f) // WIPEOUT 500+60=560 为最右
+    }
+
+    @Test
+    fun parsesAcadTableAsBlockInsertWithAttribs() {
+        val dxf = buildString {
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("BLOCKS")
+            appendLine("0"); appendLine("BLOCK")
+            appendLine("2"); appendLine("*T1")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("0"); appendLine("LINE")
+            appendLine("8"); appendLine("0")
+            appendLine("10"); appendLine("0.0")
+            appendLine("20"); appendLine("0.0")
+            appendLine("11"); appendLine("60.0")
+            appendLine("21"); appendLine("0.0")
+            appendLine("0"); appendLine("ENDBLK")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("SECTION")
+            appendLine("2"); appendLine("ENTITIES")
+            appendLine("0"); appendLine("ACAD_TABLE")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("*T1")
+            appendLine("10"); appendLine("100.0")
+            appendLine("20"); appendLine("100.0")
+            appendLine("0"); appendLine("ATTRIB")
+            appendLine("8"); appendLine("0")
+            appendLine("2"); appendLine("序号")
+            appendLine("1"); appendLine("1")
+            appendLine("0"); appendLine("SEQEND")
+            appendLine("8"); appendLine("0")
+            appendLine("0"); appendLine("ENDSEC")
+            appendLine("0"); appendLine("EOF")
+        }
+        val model = DxfParser(dxf).parse()
+        assertEquals(1, model.inserts.size)
+        assertEquals("*T1", model.inserts[0].blockName)
+        assertEquals(100f, model.inserts[0].x, 1e-3f)
+        assertEquals(1, model.inserts[0].attribs.size)
+        assertEquals("序号" to "1", model.inserts[0].attribs[0].tag to model.inserts[0].attribs[0].value)
+        val expanded = BlockExpander.expand(model)
+        assertEquals(1, expanded.entityCount)
+        assertEquals(EntityType.LINE.code, expanded.geometry.entityTypes[0])
     }
 }

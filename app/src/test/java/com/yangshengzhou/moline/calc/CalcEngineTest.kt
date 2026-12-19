@@ -69,7 +69,11 @@ class CalcEngineTest {
         assertEquals(45, dms.deg)
         assertEquals(30, dms.min)
         assertEquals(20.0, dms.sec, 1e-6)
-        assertEquals(-44.5, CalcEngine.dmsToDeg(-45, 30, 0.0), 1e-9)
+        // 负号属于整个角度：-45°30′ = -45.5°，分秒取绝对值。
+        assertEquals(-45.5, CalcEngine.dmsToDeg(-45, 30, 0.0), 1e-9)
+        assertEquals(45.5055555556, CalcEngine.dmsToDeg(45.0, 30.0, 20.0), 1e-9)
+        assertEquals(-45.5055555556, CalcEngine.dmsToDeg(-45.0, 30.0, 20.0), 1e-9)
+        assertEquals(0.5, CalcEngine.dmsToDeg(0, 30, 0.0), 1e-9)
         assertEquals(45.5055555556, CalcEngine.parseDms("45:30:20")!!, 1e-9)
         assertEquals(45.5055555556, CalcEngine.parseDms("45°30'20\"")!!, 1e-9)
         assertEquals(45.5, CalcEngine.parseDms("45:30")!!, 1e-9)

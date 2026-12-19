@@ -99,10 +99,25 @@ object CalcEngine {
 
     data class Dms(val deg: Int, val min: Int, val sec: Double)
 
-    fun dmsToDeg(d: Int, m: Int, s: Double): Double = d + m / 60.0 + s / 3600.0
+    fun dmsToDeg(d: Int, m: Int, s: Double): Double = dmsToDeg(d.toDouble(), m.toDouble(), s)
+
+    /**
+     * 度分秒 → 十进制度。符号由「度」决定（度为 0 时取分/秒中首个负值），
+     * 分、秒按绝对值参与，避免 `-45°30′` 被算成 -44.5°。
+     */
+    fun dmsToDeg(d: Double, m: Double, s: Double): Double {
+        val sign = when {
+            d < 0.0 -> -1.0
+            d > 0.0 -> 1.0
+            m < 0.0 || s < 0.0 -> -1.0
+            else -> 1.0
+        }
+        return sign * (abs(d) + abs(m) / 60.0 + abs(s) / 3600.0)
+    }
 
     /** 十进制度 → 度分秒，秒按 59.9995 进位。 */
     fun degToDms(deg: Double): Dms {
+        if (!deg.isFinite()) return Dms(0, 0, 0.0)
         val sign = if (deg < 0) -1 else 1
         var a = abs(deg)
         var d = a.toInt()
@@ -203,13 +218,13 @@ object CalcEngine {
     fun evalExpression(raw: String): Double? {
         val text = normalizeExpression(raw)
         if (text.isEmpty()) return null
+        if (text.length > MAX_EXPR_LENGTH) return null
         return try {
             val parser = ExprParser(text)
             val value = parser.parseExpression()
             if (parser.isEnd()) value else null
-        } catch (_: ExprException) {
-            null
-        } catch (_: ArithmeticException) {
+        } catch (_: Throwable) {
+            // 语法/定义域/数值异常统一降级为失败，绝不抛给调用方
             null
         }
     }
@@ -231,12 +246,29 @@ object CalcEngine {
 
     private class ExprException : RuntimeException()
 
+    /** 表达式长度上限：防止超长输入放大解析成本。 */
+    private const val MAX_EXPR_LENGTH = 4096
+
+    /** 嵌套深度上限：防止深层括号/函数嵌套导致解析栈溢出。 */
+    private const val MAX_EXPR_DEPTH = 200
+
     private class ExprParser(private val s: String) {
         private var i = 0
+        private var depth = 0
 
         fun isEnd(): Boolean = i >= s.length
 
         fun parseExpression(): Double {
+            if (depth >= MAX_EXPR_DEPTH) throw ExprException()
+            depth++
+            try {
+                return parseExpressionInner()
+            } finally {
+                depth--
+            }
+        }
+
+        private fun parseExpressionInner(): Double {
             var v = parseTerm()
             while (true) {
                 when {

@@ -53,6 +53,7 @@ object GcodeParser {
         var absolute = true // G90 绝对 / G91 增量
         var inch = false    // G20 英寸 / G21 毫米
         var plane = 17      // G17/G18/G19
+        var motionMode = -1 // 运动方式模态：G0/G1/G2/G3 跨程序段保持
         var curX = 0f
         var curY = 0f
 
@@ -64,7 +65,7 @@ object GcodeParser {
             val gCodes = ArrayList<Int>()
             for (m in WORD.findAll(line)) {
                 val letter = m.groupValues[1][0].uppercaseChar()
-                val value = m.groupValues[2].toFloatOrNull() ?: continue
+                val value = m.groupValues[2].toFloatOrNull()?.takeIf { it.isFinite() } ?: continue
                 if (letter == 'G') {
                     val code = value.toInt()
                     // 只保留整数 G 码；形如 G1.0 的写法取整后仍可用。
@@ -76,7 +77,7 @@ object GcodeParser {
             if (gCodes.isEmpty()) continue
 
             // 模态状态：同一程序段内可携带多个 G 码（如 `G21 G90 G0 X0 Y0`）。
-            var motion = -1
+            var lineMotion = -1
             for (code in gCodes) {
                 when (code) {
                     90 -> absolute = true
@@ -84,11 +85,14 @@ object GcodeParser {
                     20 -> inch = true
                     21 -> inch = false
                     17, 18, 19 -> plane = code
-                    0, 1, 2, 3 -> if (motion < 0) motion = code
+                    0, 1, 2, 3 -> if (lineMotion < 0) lineMotion = code
                     else -> { /* 其它 G 码（G4/G10/G28/G43 等）安全忽略 */ }
                 }
             }
-            if (motion < 0) continue
+            // 运动 G 码是模态的：本段未指定时沿用上一段的运动方式
+            if (lineMotion >= 0) motionMode = lineMotion
+            if (motionMode < 0) continue
+            val motion = motionMode
             // 仅处理 G17（XY）平面；非 G17 平面跳过该运动。
             if (plane != 17) continue
 

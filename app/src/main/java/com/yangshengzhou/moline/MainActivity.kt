@@ -309,7 +309,7 @@ private fun LeafApp(
     var currentUri by remember { mutableStateOf<Uri?>(null) }
     var currentName by remember { mutableStateOf<String?>(null) }
     var parseJob by remember { mutableStateOf<Job?>(null) }
-    var records by remember { mutableStateOf(repo.all()) }
+    var records by remember { mutableStateOf<List<DrawingRecord>>(emptyList()) }
     var measureUnit by remember { mutableStateOf(settings.measureUnit) }
     var exportFactor by remember { mutableIntStateOf(settings.exportFactor) }
     // 首页多选模式：操作栏替换底部导航
@@ -324,11 +324,12 @@ private fun LeafApp(
     // 字体替换：源字体名 → 目标（系统字族或已导入字体文件）
     val fontStore = remember { FontStore(context) }
     var fontMap by remember { mutableStateOf(settings.fontMap) }
-    var importedFonts by remember { mutableStateOf(fontStore.fonts()) }
+    // 首次组合不做磁盘/资产 IO：列表与内置字体复制、默认字体读取全部延到 IO 线程
+    var importedFonts by remember { mutableStateOf<List<String>>(emptyList()) }
     // 字体替换解析器：源字体名（大写）→ 设置映射 → 打包字体
     val fontResolver = remember(fontMap, importedFonts) { buildFontResolver(fontStore, fontMap) }
-    // 无字体命中时的兜底字体（打包仿宋，避免落到系统字族）
-    val fallbackTypeface = remember { fontStore.defaultTypeface() }
+    // 无字体命中时的兜底字体（打包仿宋，避免落到系统字族）；异步加载完成后回填
+    var fallbackTypeface by remember { mutableStateOf<Typeface?>(null) }
     // 图纸对比：第二张图纸（叠加对比用，不改变当前打开的图纸与页面）
     var compareModel by remember { mutableStateOf<DrawingModel?>(null) }
     var compareName by remember { mutableStateOf<String?>(null) }
@@ -364,6 +365,17 @@ private fun LeafApp(
         thumbCacheSize = withContext(Dispatchers.IO) { Thumbnails.diskUsage(context) }
         // 上次崩溃日志：仅在确实存在时提示，避免每次启动打扰
         crashLog = withContext(Dispatchers.IO) { CrashLog.latest(context) }
+    }
+
+    // 本地数据（记录表 / 字体清单 / 默认字体）异步加载：避免在首次组合的主线程做
+    // SharedPreferences、assets 复制与文件遍历 IO，消除冷启动卡顿与 ANR 风险
+    LaunchedEffect(Unit) {
+        records = withContext(Dispatchers.IO) { repo.all() }
+        importedFonts = withContext(Dispatchers.IO) { fontStore.fonts() }
+        withContext(Dispatchers.IO) { fontStore.restoreShx() }
+        fallbackTypeface = withContext(Dispatchers.IO) { fontStore.defaultTypeface() }
+        // 预热缩略图兜底字体（约 10MB assets）：首次解析放 IO，避免首帧主线程阻塞
+        withContext(Dispatchers.IO) { runCatching { Thumbnails.defaultTypeface(context) } }
     }
 
     val favorites = remember(records) { records.filter { it.favorite } }

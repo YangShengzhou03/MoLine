@@ -441,7 +441,7 @@ internal fun DmsSection(measureDecimals: Int) {
                     ResultBlock(
                         listOf(
                             stringResource(R.string.calc_dms_result_decimal) + " " +
-                                formatNumber(CalcEngine.dmsToDeg(d.toInt(), m.toInt(), s), measureDecimals) + "°",
+                                formatNumber(CalcEngine.dmsToDeg(d, m, s), measureDecimals) + "°",
                         ),
                     )
                 }
@@ -720,10 +720,11 @@ private fun SteelForm(measureDecimals: Int) {
             val l = length.toDoubleOrNull()
             val w = width.toDoubleOrNull()
             val t = thick.toDoubleOrNull()
-            if (l != null && w != null && t != null) {
+            // 尺寸与数量必须为正，拒绝负值/零导致的负重量输出。
+            if (l != null && w != null && t != null && l > 0 && w > 0 && t > 0) {
                 val sheet = CalcEngine.steelPlateKg(l, w, t)
                 rows += stringResource(R.string.calc_steel_sheet) + " " + formatNumber(sheet, measureDecimals) + " kg"
-                qty.toDoubleOrNull()?.let {
+                qty.toDoubleOrNull()?.takeIf { it > 0 }?.let {
                     rows += stringResource(R.string.calc_steel_total) + " " +
                         formatNumber(sheet * it, measureDecimals) + " kg"
                 }
@@ -747,10 +748,11 @@ private fun SteelForm(measureDecimals: Int) {
             )
             val o = outer.toDoubleOrNull()
             val wv = wall.toDoubleOrNull()
-            if (o != null && wv != null) {
+            // 外径、壁厚必须为正且壁厚小于外径；长度必须为正。
+            if (o != null && wv != null && o > 0 && wv > 0 && wv < o) {
                 val perMeter = CalcEngine.steelPipeKgPerM(o, wv)
                 rows += stringResource(R.string.calc_steel_per_meter) + " " + formatNumber(perMeter, measureDecimals)
-                length.toDoubleOrNull()?.let {
+                length.toDoubleOrNull()?.takeIf { it > 0 }?.let {
                     rows += stringResource(R.string.calc_steel_total) + " " +
                         formatNumber(perMeter * it, measureDecimals) + " kg"
                 }
@@ -790,7 +792,10 @@ private fun ResultBlock(rows: List<String>) {
 private fun formatNumber(v: Double, decimals: Int): String = when {
     v.isNaN() || v.isInfinite() -> "-"
     abs(v) >= 1e12 || (abs(v) < 1e-6 && v != 0.0) -> String.format(Locale.US, "%.6e", v)
-    else -> String.format(Locale.US, "%.${decimals}f", v).trimEnd('0').trimEnd('.')
+    else -> String.format(Locale.US, "%.${decimals}f", v).let {
+        // decimals=0 时结果形如 "1000"，直接去尾零会把整数位裁掉（1000→1、0→空）。
+        if (decimals == 0) it else it.trimEnd('0').trimEnd('.')
+    }
 }
 
 @Composable
