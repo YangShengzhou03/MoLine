@@ -8,6 +8,10 @@ import com.yangshengzhou.moline.core.EntityType
 import com.yangshengzhou.moline.core.FrameSplitter
 import com.yangshengzhou.moline.core.LayoutPage
 import com.yangshengzhou.moline.core.encodeTrueColor
+import java.io.File
+import java.io.Reader
+import java.io.StringReader
+import java.nio.charset.Charset
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -19,11 +23,16 @@ import kotlin.math.sqrt
  * 支持实体：LINE / CIRCLE / ARC / LWPOLYLINE / POLYLINE(+VERTEX) / TEXT / MTEXT /
  * INSERT / ELLIPSE / SPLINE / SOLID / 3DFACE / DIMENSION（按匿名块展开）。
  *
- * 实现：两遍式状态机。
- *  - 第一遍：词法扫描，按 0 组码切分实体记录，识别所在段（ENTITIES/BLOCKS/其他）
- *  - 第二遍：逐实体按类型提取组码并构建几何
+ * 实现：流式两遍扫描。
+ *  - 第一遍：HEADER 范围 + TABLES 图层表 + BLOCKS 块定义
+ *  - 第二遍：ENTITIES 逐实体构建几何（POLYLINE 顶点在流内合并）
+ * 不把整个 DXF 读成 String、也不缓存全部实体记录，避免大图纸 OOM。
  */
-class DxfParser(private val text: String) {
+class DxfParser private constructor(private val openReader: () -> Reader) {
+
+    constructor(text: String) : this({ StringReader(text) })
+
+    constructor(file: File, charset: Charset) : this({ file.reader(charset) })
 
     fun parse(): DrawingModel {
         val start = System.currentTimeMillis()
@@ -32,87 +41,99 @@ class DxfParser(private val text: String) {
         ltPatterns.clear()
         ltPatterns.add(EMPTY_PATTERN) // 序号 0 恒为实线
         styleInfos.clear()
-        val lines = text.replace("\r\n", "\n").split('\n')
-        val records = mergePolylines(lexEntities(lines))
+
         val builder = GeometryBuilder()
         val blocks = LinkedHashMap<String, BlockDefinition>()
         var skipped = 0
 
         // 官方图纸范围：DXF HEADER 的 $EXTMIN/$EXTMAX（AutoCAD/导出器维护，
         // 排除坐标远离主区的残留实体，顶点包围盒会把主内容压成一个点）。
-        val ext = readExtBounds(lines)
+        val ext = openReader().use { readExtBounds(it) }
 
         // 图层表：名字 → ACI 颜色（实体无 62 组码即 ByLayer 时取此色）。
         // LinkedHashMap 保持 TABLES 顺序，并预先注册到 builder，
         // 避免首个实体的实体色被误记为图层色。
         val layerColors = LinkedHashMap<String, Int>()
         val layerLinetypes = HashMap<String, Int>()
-        for (rec in records) {
-            if (rec.section != Section.TABLES) continue
-            when (rec.type) {
-                "LAYER" -> {
-                    val name = rec.str(2) ?: continue
-                    val c = rec.int(62)
-                    if (c != null && c > 0 && !layerColors.containsKey(name)) layerColors[name] = c
-                    // 图层线型（组码 6，缺省 CONTINUOUS = 实线）
-                    rec.str(6)?.let { layerLinetypes[name] = ltNameToId(it) }
+
+        // 第一遍：TABLES 图层/线型/样式 + BLOCKS 块定义（ENTITY 级递归由渲染层展开）
+        openReader().use { reader ->
+            var blockName: String? = null
+            var blockBaseX = 0f
+            var blockBaseY = 0f
+            var blockBuilder: GeometryBuilder? = null
+
+            // 部分导出器（LibreDWG）会漏写 ENDBLK，靠下一个 BLOCK 或段尾兜底收尾
+            fun finishBlock() {
+                val name = blockName
+                val inner = blockBuilder
+                if (!name.isNullOrEmpty() && inner != null) {
+                    blocks[name] = BlockDefinition(name, blockBaseX, blockBaseY, inner.buildBlockModel())
                 }
-                "LTYPE" -> {
-                    val name = rec.str(2) ?: continue
-                    val items = rec.allFloats(49)
-                    if (items.size < 2) {
-                        ltNames[name.uppercase()] = 0
-                    } else {
-                        ltNames[name.uppercase()] = ltPatterns.size
-                        ltPatterns.add(items.toFloatArray())
+                blockName = null
+                blockBuilder = null
+            }
+
+            forEachRecord(reader) { rec ->
+                when (rec.section) {
+                    Section.TABLES -> when (rec.type) {
+                        "LAYER" -> {
+                            val name = rec.str(2) ?: return@forEachRecord
+                            val c = rec.int(62)
+                            if (c != null && c > 0 && !layerColors.containsKey(name)) layerColors[name] = c
+                            // 图层线型（组码 6，缺省 CONTINUOUS = 实线）
+                            rec.str(6)?.let { layerLinetypes[name] = ltNameToId(it) }
+                        }
+                        "LTYPE" -> {
+                            val name = rec.str(2) ?: return@forEachRecord
+                            val items = rec.allFloats(49)
+                            if (items.size < 2) {
+                                ltNames[name.uppercase()] = 0
+                            } else {
+                                ltNames[name.uppercase()] = ltPatterns.size
+                                ltPatterns.add(items.toFloatArray())
+                            }
+                        }
+                        "STYLE" -> {
+                            val name = rec.str(2) ?: return@forEachRecord
+                            styleInfos[name.uppercase()] = StyleInfo(
+                                obliqueSkew = obliqueToSkew(rec.float(50) ?: 0f),
+                                fontHint = fontHintOf(rec.str(3)),
+                                widthFactor = rec.float(41) ?: 1f,
+                                fontFile = (rec.str(3) ?: "").trim(),
+                                bigFontFile = (rec.str(4) ?: "").trim(),
+                            )
+                        }
                     }
-                }
-                "STYLE" -> {
-                    val name = rec.str(2) ?: continue
-                    styleInfos[name.uppercase()] = StyleInfo(
-                        obliqueSkew = obliqueToSkew(rec.float(50) ?: 0f),
-                        fontHint = fontHintOf(rec.str(3)),
-                        widthFactor = rec.float(41) ?: 1f,
-                        fontFile = (rec.str(3) ?: "").trim(),
-                        bigFontFile = (rec.str(4) ?: "").trim(),
-                    )
+                    Section.BLOCKS -> when (rec.type) {
+                        "BLOCK" -> {
+                            finishBlock()
+                            blockName = rec.str(2) ?: ""
+                            blockBaseX = rec.float(10) ?: 0f
+                            blockBaseY = rec.float(20) ?: 0f
+                            blockBuilder = GeometryBuilder(1 shl 6)
+                        }
+                        "ENDBLK" -> finishBlock()
+                        else -> {
+                            val inner = blockBuilder ?: return@forEachRecord
+                            val ok = buildEntity(inner, rec, layerColors, layerLinetypes)
+                            if (!ok) skipped++
+                        }
+                    }
+                    else -> {}
                 }
             }
+            finishBlock()
         }
         for ((name, c) in layerColors) builder.layerIndex(name, c, false)
 
-        // 先解析 BLOCKS 段建立块定义（ENTITY 级递归由渲染层展开，这里只存块内几何）
-        var i = 0
-        while (i < records.size) {
-            val rec = records[i]
-            if (rec.section == Section.BLOCKS && rec.type == "BLOCK") {
-                val blockName = rec.str(2) ?: ""
-                val baseX = rec.float(10) ?: 0f
-                val baseY = rec.float(20) ?: 0f
-                val inner = GeometryBuilder(1 shl 6)
-                var j = i + 1
-                while (j < records.size && !(records[j].section == Section.BLOCKS && records[j].type == "ENDBLK")) {
-                    val r = records[j]
-                    if (r.section == Section.BLOCKS) {
-                        val ok = buildEntity(inner, r, layerColors, layerLinetypes)
-                        if (!ok) skipped++
-                    }
-                    j++
-                }
-                if (blockName.isNotEmpty()) {
-                    blocks[blockName] = BlockDefinition(blockName, baseX, baseY, inner.buildBlockModel())
-                }
-                i = j
-            }
-            i++
-        }
-        // 再解析 ENTITIES 段；67=1 为图纸空间实体，按 410 布局名分组建为布局页签，
+        // 第二遍：ENTITIES 段；67=1 为图纸空间实体，按 410 布局名分组建为布局页签，
         // 模型空间实体照常进主几何
         val layoutBuilders = LinkedHashMap<String, GeometryBuilder>()
         // 当前展开中的 INSERT 实体索引：其后 ATTRIB 归属该引用，SEQEND 或下一实体关闭。
         var openInsert = -1
-        for (rec in records) {
-            if (rec.section != Section.ENTITIES) continue
+
+        fun handleEntity(rec: EntityRecord) {
             if (rec.type == "ATTRIB") {
                 if (openInsert >= 0) {
                     val tag = rec.str(2).orEmpty()
@@ -131,7 +152,7 @@ class DxfParser(private val text: String) {
                         )
                     }
                 }
-                continue
+                return
             }
             if (rec.int(67) == 1) {
                 openInsert = -1
@@ -144,16 +165,62 @@ class DxfParser(private val text: String) {
                 }
                 val ok = buildEntity(lb, rec, layerColors, layerLinetypes, allowAux = false)
                 if (!ok) skipped++
-                continue
+                return
             }
             val ok = buildEntity(builder, rec, layerColors, layerLinetypes)
             if (!ok) skipped++
-            if (ok && (rec.type == "INSERT" || rec.type == "ACAD_TABLE" || rec.type == "TABLE")) {
-                openInsert = builder.entityCount - 1
+            openInsert = if (ok && (rec.type == "INSERT" || rec.type == "ACAD_TABLE" || rec.type == "TABLE")) {
+                builder.entityCount - 1
             } else {
                 // SEQEND 或任意非属性实体结束当前引用
-                openInsert = -1
+                -1
             }
+        }
+
+        openReader().use { reader ->
+            var pendingPolyline: EntityRecord? = null
+            val normal = ArrayList<Pair<Int, String>>()
+            val control = ArrayList<Pair<Int, String>>()
+
+            fun flushPolyline() {
+                val rec = pendingPolyline ?: return
+                val pts = if (normal.isNotEmpty()) normal else control
+                val groups = ArrayList<Pair<Int, String>>(rec.groups.size + pts.size)
+                // 丢弃 POLYLINE 头部的 10/20/30 占位组码，避免混入假顶点
+                for (g in rec.groups) if (g.first != 10 && g.first != 20 && g.first != 30) groups.add(g)
+                groups.addAll(pts)
+                handleEntity(EntityRecord(rec.section, "POLYLINE", groups))
+                pendingPolyline = null
+                normal.clear()
+                control.clear()
+            }
+
+            forEachRecord(reader) { rec ->
+                if (rec.section != Section.ENTITIES) return@forEachRecord
+                when (rec.type) {
+                    "POLYLINE" -> {
+                        flushPolyline()
+                        pendingPolyline = rec
+                    }
+                    "VERTEX" -> {
+                        if (pendingPolyline == null) return@forEachRecord
+                        val target = if ((rec.int(70) ?: 0) and 32 == 0) normal else control
+                        target.add(10 to (rec.str(10) ?: "0"))
+                        target.add(20 to (rec.str(20) ?: "0"))
+                        // 凸度逐点保留，缺省 0 占位以保证与顶点对齐
+                        target.add(42 to (rec.str(42) ?: "0"))
+                    }
+                    "SEQEND" -> {
+                        flushPolyline()
+                        openInsert = -1
+                    }
+                    else -> {
+                        flushPolyline()
+                        handleEntity(rec)
+                    }
+                }
+            }
+            flushPolyline()
         }
         // RAY/XLINE/POINT 需要全局边界做裁剪/标记尺寸，此时补加（不参与边界计算）
         appendAuxEntities(builder)
@@ -183,23 +250,28 @@ class DxfParser(private val text: String) {
     }
 
     /** 从 HEADER 段读取 $EXTMIN/$EXTMAX（各自 10/20 组码），缺失或非法返回 null。 */
-    private fun readExtBounds(lines: List<String>): BoundingBox? {
+    private fun readExtBounds(reader: Reader): BoundingBox? {
+        val pairs = PairReader(reader)
         var minX = Float.NaN; var minY = Float.NaN
         var maxX = Float.NaN; var maxY = Float.NaN
         var variable = ""
         var inHeader = false
-        var i = 0
-        while (i + 1 < lines.size) {
-            val code = lines[i].trim().toIntOrNull()
-            if (code == null) {
-                i++
-                continue
-            }
-            val value = lines[i + 1].trimEnd('\r')
-            i += 2
+        while (true) {
+            val (code, value) = pairs.next() ?: break
             when (code) {
-                0 -> inHeader = value == "SECTION" && lines.getOrNull(i + 1)?.trim() == "HEADER"
-                9 -> variable = value
+                0 -> when (value) {
+                    "SECTION" -> {
+                        val p = pairs.next()
+                        inHeader = p != null && p.first == 2 && p.second == "HEADER"
+                        if (p != null) pairs.pushBack(p)
+                    }
+                    "ENDSEC" -> {
+                        if (inHeader) break
+                        inHeader = false
+                    }
+                    else -> inHeader = false
+                }
+                9 -> if (inHeader) variable = value
                 10 -> if (inHeader) when (variable) {
                     "\$EXTMIN" -> minX = value.toFloatOrNull() ?: Float.NaN
                     "\$EXTMAX" -> maxX = value.toFloatOrNull() ?: Float.NaN
@@ -209,7 +281,6 @@ class DxfParser(private val text: String) {
                     "\$EXTMAX" -> maxY = value.toFloatOrNull() ?: Float.NaN
                 }
             }
-            if (code == 0 && value == "ENDSEC" && inHeader) break
         }
         if (minX.isNaN() || minY.isNaN() || maxX.isNaN() || maxY.isNaN()) return null
         return BoundingBox(minX, minY, maxX, maxY)
@@ -1060,50 +1131,6 @@ class DxfParser(private val text: String) {
         return floatArrayOf(x1, y1, x2, y2)
     }
 
-    /**
-     * 旧式 POLYLINE 预处理：把后续 VERTEX 顶点并入 POLYLINE 记录，丢弃 SEQEND 与孤儿顶点。
-     * VERTEX 标志 32=样条控制点帧：有拟合顶点时剔除，纯控制点时保留（直线段近似）。
-     */
-    private fun mergePolylines(records: List<EntityRecord>): List<EntityRecord> {
-        val out = ArrayList<EntityRecord>(records.size)
-        var i = 0
-        while (i < records.size) {
-            val rec = records[i]
-            if (rec.type != "POLYLINE") {
-                if (rec.type == "VERTEX" || rec.type == "SEQEND") {
-                    i++
-                    continue
-                }
-                out.add(rec)
-                i++
-                continue
-            }
-            val normal = ArrayList<Pair<Int, String>>()
-            val control = ArrayList<Pair<Int, String>>()
-            var j = i + 1
-            // 仅在紧邻的 VERTEX 范围内收集：遇到 SEQEND 或下一实体立即停止，
-            // 避免截断/缺 SEQEND 时吞掉后续实体。
-            while (j < records.size) {
-                val v = records[j]
-                if (v.type != "VERTEX" || v.section != rec.section) break
-                val target = if ((v.int(70) ?: 0) and 32 == 0) normal else control
-                target.add(Pair(10, v.str(10) ?: "0"))
-                target.add(Pair(20, v.str(20) ?: "0"))
-                // 凸度逐点保留，缺省 0 占位以保证与顶点对齐
-                target.add(Pair(42, v.str(42) ?: "0"))
-                j++
-            }
-            val pts = if (normal.isNotEmpty()) normal else control
-            val groups = ArrayList<Pair<Int, String>>(rec.groups.size + pts.size)
-            // 丢弃 POLYLINE 头部的 10/20/30 占位组码，避免混入假顶点
-            for (g in rec.groups) if (g.first != 10 && g.first != 20 && g.first != 30) groups.add(g)
-            groups.addAll(pts)
-            out.add(EntityRecord(rec.section, "POLYLINE", groups))
-            i = if (j < records.size && records[j].type == "SEQEND") j + 1 else j
-        }
-        return out
-    }
-
     /** ELLIPSE 参数化拍平：中心 + 主轴端点矢量 + 轴比（40）+ 起止参数（41/42，弧度）。 */
     private fun ellipsePoints(
         cx: Float,
@@ -1204,61 +1231,63 @@ class DxfParser(private val text: String) {
                 .mapNotNull { it.second.trim().toFloatOrNull()?.takeIf { f -> f.isFinite() } }
     }
 
-    private fun lexEntities(lines: List<String>): List<EntityRecord> {
-        val records = ArrayList<EntityRecord>()
-        var section = Section.OTHER
-        var i = 0
-        while (i + 1 < lines.size) {
-            val code = lines[i].trim().toIntOrNull()
-            if (code == null) { i++; continue }
-            val value = lines[i + 1].trim()
-            i += 2
-            when (code) {
-                0 -> when (value) {
-                    "SECTION" -> {
-                        // 下一对是段名
-                        if (i + 1 < lines.size) {
-                            val name = lines[i + 1].trim()
-                            section = when (name) {
-                                "ENTITIES" -> Section.ENTITIES
-                                "BLOCKS" -> Section.BLOCKS
-                                "TABLES" -> Section.TABLES
-                                else -> Section.OTHER
-                            }
-                            i += 2
-                        }
-                    }
-                    "ENDSEC" -> section = Section.OTHER
-                    "EOF" -> break
-                }
-                2 -> {
-                    // 段名已在 SECTION 处理
-                }
+    /** 逐对读取 DXF 组码/值，支持回退一对；逐行读取，不缓存整份文件。 */
+    private class PairReader(reader: Reader) {
+        private val lines = reader.buffered().lineSequence().iterator()
+        private var pending: Pair<Int, String>? = null
+
+        fun next(): Pair<Int, String>? {
+            pending?.let { pending = null; return it }
+            while (lines.hasNext()) {
+                val code = lines.next().trim().trimStart('\uFEFF').toIntOrNull() ?: continue
+                if (!lines.hasNext()) return null
+                return code to lines.next().trim()
             }
-            if (section == Section.ENTITIES || section == Section.BLOCKS || section == Section.TABLES) {
-                if (code == 0 && value != "SECTION" && value != "ENDSEC" && value != "EOF") {
-                    // 收集该实体全部组码
-                    val groups = ArrayList<Pair<Int, String>>()
-                    var j = i
-                    var done = false
-                    while (j + 1 < lines.size && !done) {
-                        val c = lines[j].trim().toIntOrNull()
-                        if (c == null) { j++; continue }
-                        val v = lines[j + 1]
-                        j += 2
-                        if (c == 0) {
-                            done = true
-                            i = j - 2 // 回退到该 0 组码，交给外层识别下一实体/段
-                        } else {
-                            groups.add(Pair(c, v))
-                        }
+            return null
+        }
+
+        fun pushBack(pair: Pair<Int, String>) {
+            pending = pair
+        }
+    }
+
+    private fun sectionOf(name: String): Section = when (name) {
+        "ENTITIES" -> Section.ENTITIES
+        "BLOCKS" -> Section.BLOCKS
+        "TABLES" -> Section.TABLES
+        else -> Section.OTHER
+    }
+
+    /** 流式产出 ENTITIES/BLOCKS/TABLES 段记录，每条记录用完即弃。 */
+    private fun forEachRecord(reader: Reader, action: (EntityRecord) -> Unit) {
+        val pairs = PairReader(reader)
+        var section = Section.OTHER
+        while (true) {
+            val (code, value) = pairs.next() ?: break
+            if (code != 0) continue
+            when (value) {
+                "SECTION" -> {
+                    val p = pairs.next()
+                    if (p != null) {
+                        if (p.first == 2) section = sectionOf(p.second) else pairs.pushBack(p)
                     }
-                    records.add(EntityRecord(section, value, groups))
-                    if (done) i = j - 2
-                    else break
+                }
+                "ENDSEC" -> section = Section.OTHER
+                "EOF" -> return
+                else -> {
+                    if (section != Section.ENTITIES && section != Section.BLOCKS && section != Section.TABLES) continue
+                    val groups = ArrayList<Pair<Int, String>>()
+                    while (true) {
+                        val p = pairs.next() ?: break
+                        if (p.first == 0) {
+                            pairs.pushBack(p)
+                            break
+                        }
+                        groups.add(p)
+                    }
+                    action(EntityRecord(section, value, groups))
                 }
             }
         }
-        return records
     }
 }

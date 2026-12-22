@@ -47,12 +47,29 @@ Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
   g_dwg.opts = 0;
   int err = dwg_read_file(dwgPath, &g_dwg);
   env->ReleaseStringUTFChars(jDwgPath, dwgPath);
-  if (err >= DWG_ERR_CRITICAL) {
+  // 仅文件级致命错误才放弃：INVALIDDWG/IOERROR/OUTOFMEM/INTERNALERROR。
+  // CLASSESNOTFOUND、SECTIONNOTFOUND 等多为缺少可选段或未识别自定义对象
+  // （天正/浩辰等），几何通常已完整解码，仍应尝试导出。
+  const int fatal = DWG_ERR_INVALIDDWG | DWG_ERR_IOERROR | DWG_ERR_OUTOFMEM
+                  | DWG_ERR_INTERNALERROR;
+  if (err & fatal) {
     LOGE("dwg_read_file failed: 0x%x", err);
     dwg_free(&g_dwg);
     memset(&g_dwg, 0, sizeof(g_dwg));
     env->ReleaseStringUTFChars(jOutPath, outPath);
     return err;
+  }
+  if (err) {
+    // 有错误位且一个对象/实体都没解出，说明文件结构确实无法识别（如损坏、
+    // 加密或版本过新），直接失败，避免打开空白图纸。
+    if (g_dwg.num_objects == 0 && g_dwg.num_entities == 0) {
+      LOGE("dwg_read_file failed: 0x%x", err);
+      dwg_free(&g_dwg);
+      memset(&g_dwg, 0, sizeof(g_dwg));
+      env->ReleaseStringUTFChars(jOutPath, outPath);
+      return err;
+    }
+    LOGI("dwg_read_file with warnings: 0x%x", err);
   }
   g_open = true;
   LOGI("dwg_read_file ok: objects=%u entities=%u version=%d", (unsigned)g_dwg.num_objects,

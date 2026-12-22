@@ -3,6 +3,7 @@
     <!-- 零权限：不声明 INTERNET，不声明存储权限（文件访问走 SAF） -->
     <application
         android:allowBackup="true"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

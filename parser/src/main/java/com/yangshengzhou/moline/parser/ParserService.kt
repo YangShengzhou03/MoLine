@@ -111,12 +111,14 @@ class ParserService : Service() {
         val model = when (format) {
             "DXF" -> {
                 // 二进制 DXF 先转码为 ASCII 文本，复用同一套实体解析
-                val bytes = src.readBytes()
-                if (BinaryDxf.isBinary(bytes)) {
-                    val text = BinaryDxf.toAsciiText(bytes)
+                val head = ByteArray(22)
+                val n = src.inputStream().use { it.read(head) }
+                if (n >= head.size && BinaryDxf.isBinary(head)) {
+                    val text = BinaryDxf.toAsciiText(src.readBytes())
                     if (text.isNullOrEmpty()) null else DxfParser(text).parse()
                 } else {
-                    DxfParser(src.readText()).parse()
+                    // 流式读取，避免整份 DXF 进内存
+                    DxfParser(src, Charsets.UTF_8).parse()
                 }
             }
             "DWG" -> DwgParser(cacheDir).parse(src.absolutePath)

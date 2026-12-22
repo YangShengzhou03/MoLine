@@ -22,18 +22,16 @@ class DwgParser(private val tempDir: File) {
         val out = File.createTempFile("leafcad_", ".dxf", tempDir)
         try {
             val err = DwgBridge.nativeConvert(src.absolutePath, out.absolutePath)
-            if (err != 0) {
-                Log.e(TAG, "native convert failed: $err")
-                return null
-            }
             if (!out.exists() || out.length() == 0L) {
-                Log.e(TAG, "native produced no output")
+                Log.e(TAG, "native convert failed: $err, no output")
                 return null
             }
+            // 非致命错误位（缺段/未识别自定义对象）下 DXF 通常已写出可解析内容，
+            // 只要输出非空就继续建模，避免整图被丢弃。
+            if (err != 0) Log.w(TAG, "native convert with warnings: $err")
             // LibreDWG 按 DWG 的 $DWGCODEPAGE 原样输出字符串（如 ANSI_936=GBK），
-            // 不能按 UTF-8 解码，否则中文变乱码。
-            val raw = out.readBytes()
-            return DxfParser(String(raw, detectCharset(raw))).parse()
+            // 不能按 UTF-8 解码，否则中文变乱码。流式读取，避免整份 DXF 进内存。
+            return DxfParser(out, detectCharset(out)).parse()
         } catch (e: UnsatisfiedLinkError) {
             Log.e(TAG, "native lib unavailable", e)
             return null
@@ -47,13 +45,15 @@ class DwgParser(private val tempDir: File) {
         }
     }
 
-    private fun detectCharset(bytes: ByteArray): Charset {
+    private fun detectCharset(file: File): Charset {
         // R2007+ 的 DWG 内部字符串为 UTF-16，LibreDWG 输出 DXF 时直接写 UTF-8，
         // 但 $DWGCODEPAGE 可能仍填 ANSI_936；若整文件是合法 UTF-8 且含非 ASCII，
         // 优先按 UTF-8 解码，避免按码页二次解码成乱码。
-        if (isStrictUtf8WithNonAscii(bytes)) return Charsets.UTF_8
-        val head = String(bytes, 0, minOf(bytes.size, 64 * 1024), Charsets.US_ASCII)
-        val m = Regex("\\${'$'}DWGCODEPAGE\\s*\\r?\\n\\s*3\\s*\\r?\\n\\s*([A-Za-z0-9_\\-]+)").find(head)
+        if (isStrictUtf8WithNonAscii(file)) return Charsets.UTF_8
+        val head = ByteArray(64 * 1024)
+        val n = file.inputStream().use { it.read(head) }
+        val text = String(head, 0, maxOf(0, n), Charsets.US_ASCII)
+        val m = Regex("\\${'$'}DWGCODEPAGE\\s*\\r?\\n\\s*3\\s*\\r?\\n\\s*([A-Za-z0-9_\\-]+)").find(text)
             ?: return Charsets.UTF_8
         return when (m.groupValues[1].uppercase()) {
             "UTF-8", "UTF8" -> Charsets.UTF_8
@@ -69,27 +69,37 @@ class DwgParser(private val tempDir: File) {
         }
     }
 
-    /** 整个字节流为严格合法 UTF-8 且至少含一个非 ASCII 字符时返回 true。 */
-    private fun isStrictUtf8WithNonAscii(bytes: ByteArray): Boolean {
-        var i = 0
+    /** 整个文件为严格合法 UTF-8 且至少含一个非 ASCII 字符时返回 true（分块扫描）。 */
+    private fun isStrictUtf8WithNonAscii(file: File): Boolean {
         var nonAscii = false
-        while (i < bytes.size) {
-            val b0 = bytes[i].toInt() and 0xFF
-            if (b0 < 0x80) { i++; continue }
-            nonAscii = true
-            val len = when {
-                b0 and 0xE0 == 0xC0 -> 2
-                b0 and 0xF0 == 0xE0 -> 3
-                b0 and 0xF8 == 0xF0 -> 4
-                else -> return false
+        var pending = 0
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                var i = 0
+                while (i < n) {
+                    val b0 = buf[i].toInt() and 0xFF
+                    if (pending > 0) {
+                        if (b0 and 0xC0 != 0x80) return false
+                        pending--
+                        i++
+                        continue
+                    }
+                    if (b0 < 0x80) { i++; continue }
+                    nonAscii = true
+                    pending = when {
+                        b0 and 0xE0 == 0xC0 -> 1
+                        b0 and 0xF0 == 0xE0 -> 2
+                        b0 and 0xF8 == 0xF0 -> 3
+                        else -> return false
+                    }
+                    i++
+                }
             }
-            if (i + len > bytes.size) return false
-            for (k in 1 until len) {
-                if ((bytes[i + k].toInt() and 0xFF) and 0xC0 != 0x80) return false
-            }
-            i += len
         }
-        return nonAscii
+        return nonAscii && pending == 0
     }
 
     private companion object {
