@@ -107,8 +107,8 @@ private val DarkColors = darkColorScheme(
     surfaceContainer = Color(0xFF2A3037),
     surfaceContainerHigh = Color(0xFF2F3640),
     surfaceContainerHighest = Color(0xFF39414C),
-    error = Color(0xFFD32F2F),
-    onError = White,
+    error = Color(0xFFCF6679),
+    onError = NearBlack,
 )
 
 /**

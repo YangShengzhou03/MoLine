@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     LeafApp(
                         externalRef = externalRef,
+                        onExternalHandled = { externalRef = null },
                         parserClient = parserClient,
                         settings = settings,
                         themeMode = themeMode,
@@ -280,6 +281,7 @@ private fun resolveFontTarget(store: FontStore, target: String): Typeface? = sto
 @Composable
 private fun LeafApp(
     externalRef: MainActivity.ExternalRef?,
+    onExternalHandled: () -> Unit,
     parserClient: ParserClient,
     settings: SettingsRepository,
     themeMode: ThemeMode,
@@ -627,6 +629,11 @@ private fun LeafApp(
         compareModel = null
         compareName = null
         compareEnabled = false
+        // 清空上一张图的视图/图层/统计状态，避免空白图继承旧图纸
+        savedViewState = null
+        savedHiddenLayers = emptySet()
+        layerCounts = IntArray(0)
+        parseDiag = null
         model = blankDrawingModel()
         page = LeafPage.VIEWER
     }
@@ -663,9 +670,8 @@ private fun LeafApp(
         if (uri != null && bitmap != null) {
             scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    } != null
+                    val out = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+                    out.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }.getOrDefault(false)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
@@ -810,9 +816,10 @@ private fun LeafApp(
 
     // 外部「打开方式」唤起：冷启动跳过启动页直接开图；热启动（onNewIntent）同一文件也重新加载
     LaunchedEffect(externalRef) {
-        externalRef?.let { ref ->
-            runCatching { Uri.parse(ref.uri) }.getOrNull()?.let { loadDocument(it) }
-        }
+        val ref = externalRef ?: return@LaunchedEffect
+        // 处理完立即清空，避免配置变更/重建时重复打开旧 intent 的图纸
+        onExternalHandled()
+        runCatching { Uri.parse(ref.uri) }.getOrNull()?.let { loadDocument(it) }
     }
 
     // 启动页：约 1.1s 后进首页；期间若已打开/新建图纸（外部唤起）则跳过
@@ -885,6 +892,10 @@ private fun LeafApp(
                         isFavorite = isFavorite,
                         measureUnit = measureUnit,
                         exportFactor = exportFactor,
+                        onExportFactorChange = {
+                            exportFactor = it
+                            settings.exportFactor = it
+                        },
                         showGrid = showGrid,
                         lineWidths = lineWidths,
                         textScale = when (textScale) { 1 -> 1f; 2 -> 1.4f; else -> 1.8f },

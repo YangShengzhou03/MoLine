@@ -5,7 +5,6 @@ import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.dwg.jni.DwgBridge
 import com.yangshengzhou.moline.dxf.DxfParser
 import java.io.File
-import java.nio.charset.Charset
 
 /**
  * DWG 解析器：LibreDWG（NDK/JNI，见 ADR-002）在 native 侧解码 DWG 并输出 DXF，
@@ -31,7 +30,7 @@ class DwgParser(private val tempDir: File) {
             if (err != 0) Log.w(TAG, "native convert with warnings: $err")
             // LibreDWG 按 DWG 的 $DWGCODEPAGE 原样输出字符串（如 ANSI_936=GBK），
             // 不能按 UTF-8 解码，否则中文变乱码。流式读取，避免整份 DXF 进内存。
-            return DxfParser(out, detectCharset(out)).parse()
+            return DxfParser(out, DxfParser.detectCharset(out)).parse()
         } catch (e: UnsatisfiedLinkError) {
             Log.e(TAG, "native lib unavailable", e)
             return null
@@ -43,63 +42,6 @@ class DwgParser(private val tempDir: File) {
             runCatching { DwgBridge.nativeClose() }
             out.delete()
         }
-    }
-
-    private fun detectCharset(file: File): Charset {
-        // R2007+ 的 DWG 内部字符串为 UTF-16，LibreDWG 输出 DXF 时直接写 UTF-8，
-        // 但 $DWGCODEPAGE 可能仍填 ANSI_936；若整文件是合法 UTF-8 且含非 ASCII，
-        // 优先按 UTF-8 解码，避免按码页二次解码成乱码。
-        if (isStrictUtf8WithNonAscii(file)) return Charsets.UTF_8
-        val head = ByteArray(64 * 1024)
-        val n = file.inputStream().use { it.read(head) }
-        val text = String(head, 0, maxOf(0, n), Charsets.US_ASCII)
-        val m = Regex("\\${'$'}DWGCODEPAGE\\s*\\r?\\n\\s*3\\s*\\r?\\n\\s*([A-Za-z0-9_\\-]+)").find(text)
-            ?: return Charsets.UTF_8
-        return when (m.groupValues[1].uppercase()) {
-            "UTF-8", "UTF8" -> Charsets.UTF_8
-            "ANSI_936", "CP936", "GBK" -> Charset.forName("GBK")
-            "ANSI_950", "CP950", "BIG5" -> Charset.forName("Big5")
-            "ANSI_932", "CP932", "SJIS", "SHIFT_JIS" -> Charset.forName("SJIS")
-            "ANSI_949", "CP949", "EUC-KR" -> Charset.forName("EUC-KR")
-            "ANSI_1361", "JOHAB" -> Charset.forName("x-Johab")
-            "ANSI_874", "TIS-620" -> Charset.forName("TIS-620")
-            else -> if (m.groupValues[1].uppercase().startsWith("ANSI_125"))
-                Charset.forName("windows-${m.groupValues[1].substring(5)}")
-            else Charsets.UTF_8
-        }
-    }
-
-    /** 整个文件为严格合法 UTF-8 且至少含一个非 ASCII 字符时返回 true（分块扫描）。 */
-    private fun isStrictUtf8WithNonAscii(file: File): Boolean {
-        var nonAscii = false
-        var pending = 0
-        val buf = ByteArray(64 * 1024)
-        file.inputStream().use { input ->
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                var i = 0
-                while (i < n) {
-                    val b0 = buf[i].toInt() and 0xFF
-                    if (pending > 0) {
-                        if (b0 and 0xC0 != 0x80) return false
-                        pending--
-                        i++
-                        continue
-                    }
-                    if (b0 < 0x80) { i++; continue }
-                    nonAscii = true
-                    pending = when {
-                        b0 and 0xE0 == 0xC0 -> 1
-                        b0 and 0xF0 == 0xE0 -> 2
-                        b0 and 0xF8 == 0xF0 -> 3
-                        else -> return false
-                    }
-                    i++
-                }
-            }
-        }
-        return nonAscii && pending == 0
     }
 
     private companion object {

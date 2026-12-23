@@ -53,6 +53,28 @@ class ShxFontTest {
         return out.toByteArray()
     }
 
+    /** 多字形 bigfont，用于验证子形（命令 7）的字节偏移。 */
+    private fun bigFontMultiBytes(vararg glyphs: Pair<Int, ByteArray>): ByteArray {
+        val out = ArrayList<Byte>()
+        out.addAll("AutoCAD-86 bigfont 1.0".toByteArray(Charsets.US_ASCII).toList())
+        out.add(13); out.add(10); out.add(26)
+        fun u16(v: Int) { out.add((v shr 8).toByte()); out.add((v and 0xFF).toByte()) }
+        fun u32(v: Long) {
+            out.add(((v shr 24) and 0xFF).toByte()); out.add(((v shr 16) and 0xFF).toByte())
+            out.add(((v shr 8) and 0xFF).toByte()); out.add((v and 0xFF).toByte())
+        }
+        u16(0)                            // 保留
+        u16(glyphs.size)
+        u16(0)                            // 偏移表长度
+        var offset = 31 + 8 * glyphs.size
+        for ((code, glyph) in glyphs) {
+            u16(code); u16(glyph.size); u32(offset.toLong())
+            offset += glyph.size
+        }
+        for ((_, glyph) in glyphs) glyph.forEach { out.add(it) }
+        return out.toByteArray()
+    }
+
     @Test
     fun parsesShapesHeaderAndGlyph() {
         val font = ShxFont.parse(shapesBytes())
@@ -101,6 +123,57 @@ class ShxFontTest {
         assertEquals(1, g!!.strokes.size)
         assertEquals(12.5f, g.maxX, 1e-4f)
         assertEquals(12.5f, g.advance, 1e-4f)
+    }
+
+    @Test
+    fun parsesBigFontSubshapeWithOffsets() {
+        val subCode = 0x0102
+        val parentCode = 0x0103
+        // 子形：落笔 → (10,0) → 结束
+        val sub = byteArrayOf(1, 8, 10, 0, 0)
+        // 父形：落笔 → 子形(0x0102, dx=5, dy=7, w=100) → 结束
+        val parent = byteArrayOf(
+            1, 7, 0, (subCode shr 8).toByte(), (subCode and 0xFF).toByte(), 5, 7, 100, 0,
+        )
+        val font = ShxFont.parse(bigFontMultiBytes(parentCode to parent, subCode to sub))!!
+        val subGlyph = font.glyph(subCode, 100f)!!
+        val parentGlyph = font.glyph(parentCode, 100f)!!
+        assertEquals(1, parentGlyph.strokes.size)
+        val f = subGlyph.maxX / 10f
+        assertEquals(5f * f, parentGlyph.minX, 1e-4f)
+        assertEquals(15f * f, parentGlyph.maxX, 1e-4f)
+        assertEquals(7f * f, parentGlyph.minY, 1e-4f)
+    }
+
+    @Test
+    fun bigFontSubshapeTwoSetsAdvance() {
+        // bigfont 规范：子形 2 用于定义字宽推进量
+        val sub = byteArrayOf(1, 8, 10, 0, 0)
+        val parent = byteArrayOf(1, 7, 0, 0, 2, 0, 0, 100, 0)
+        val font = ShxFont.parse(bigFontMultiBytes(0x0103 to parent, 2 to sub))!!
+        val glyph = font.glyph(0x0103, 100f)!!
+        assertEquals(1, glyph.strokes.size)
+        assertEquals(glyph.maxX, glyph.advance, 1e-4f)
+    }
+
+    @Test
+    fun skipsSubshapeAfterVerticalFlag() {
+        // 命令 14（竖排标记）后跟子形命令 7；非扩展 bigfont 下该子形占 7 字节
+        val glyph = byteArrayOf(
+            1, 14, 7, 0, 0, 2, 5, 7, 100,
+            8, 0, 5,
+            0,
+        )
+        val font = ShxFont.parse(bigFontBytes(65, glyph))!!
+        val g = font.glyph(65, 10f)!!
+        assertEquals(1, g.strokes.size)
+        val poly = g.strokes[0]
+        assertEquals(4, poly.size)
+        assertEquals(0f, poly[0], 1e-4f)
+        assertEquals(0f, poly[1], 1e-4f)
+        // 8,0,5 → (0, 5 * 10/8)
+        assertEquals(0f, poly[2], 1e-4f)
+        assertEquals(6.25f, poly[3], 1e-4f)
     }
 
     @Test

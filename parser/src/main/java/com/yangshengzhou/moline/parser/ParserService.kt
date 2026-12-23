@@ -117,8 +117,8 @@ class ParserService : Service() {
                     val text = BinaryDxf.toAsciiText(src.readBytes())
                     if (text.isNullOrEmpty()) null else DxfParser(text).parse()
                 } else {
-                    // 流式读取，避免整份 DXF 进内存
-                    DxfParser(src, Charsets.UTF_8).parse()
+                    // 流式读取，避免整份 DXF 进内存；按 $DWGCODEPAGE 解码，兼容 GBK 中文 DXF
+                    DxfParser(src, DxfParser.detectCharset(src)).parse()
                 }
             }
             "DWG" -> DwgParser(cacheDir).parse(src.absolutePath)

@@ -7,7 +7,7 @@ package com.yangshengzhou.moline.core
  */
 const val TRUE_COLOR_FLAG: Int = 0x80000000.toInt()
 
-/** 编码 24 位真彩 RGB；调用方保证 rgb > 0。 */
+/** 编码 24 位真彩 RGB；rgb 允许 0（真彩黑色）。 */
 fun encodeTrueColor(rgb: Int): Int = TRUE_COLOR_FLAG or (rgb and 0xFFFFFF)
 
 /** 是否为真彩色编码。 */

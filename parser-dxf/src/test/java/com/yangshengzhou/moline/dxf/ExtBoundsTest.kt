@@ -3,7 +3,6 @@ package com.yangshengzhou.moline.dxf
 import com.yangshengzhou.moline.core.BlockExpander
 import com.yangshengzhou.moline.core.BoundingBox
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 

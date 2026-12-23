@@ -431,7 +431,7 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
         val type = rec.type
         val layerName = rec.str(8) ?: "0"
         // 真彩色（组码 420，DWG 经转换同样输出）优先；否则 62 组码缺失 = ByLayer，取图层表颜色；再缺失按 7（近黑）
-        val color = rec.int(420)?.takeIf { it > 0 }?.let { encodeTrueColor(it) }
+        val color = rec.int(420)?.takeIf { it >= 0 }?.let { encodeTrueColor(it) }
             ?: rec.int(62) ?: layerColors[layerName] ?: 7
         val width = rec.float(370) ?: 0f
         // 图层色必须用 TABLES 的 62，实体色只记录到实体上，避免首个实体色顶替图层色
@@ -1288,6 +1288,69 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                     action(EntityRecord(section, value, groups))
                 }
             }
+        }
+    }
+
+    companion object {
+        /**
+         * 按文件头 `$DWGCODEPAGE` 与严格 UTF-8 探测字符集；DXF 与 LibreDWG 输出的中间 DXF 共用。
+         * 不能一律按 UTF-8 解码，否则 GBK/GB2312 中文 DXF 会变乱码。
+         */
+        @JvmStatic
+        fun detectCharset(file: File): Charset {
+            // R2007+ DWG 内部字符串为 UTF-16，LibreDWG 输出 UTF-8，但 $DWGCODEPAGE 可能仍填 ANSI_936；
+            // 若整文件是合法 UTF-8 且含非 ASCII，优先按 UTF-8 解码。
+            if (isStrictUtf8WithNonAscii(file)) return Charsets.UTF_8
+            val head = ByteArray(64 * 1024)
+            val n = file.inputStream().use { it.read(head) }
+            val text = String(head, 0, maxOf(0, n), Charsets.US_ASCII)
+            val m = Regex("\\${'$'}DWGCODEPAGE\\s*\\r?\\n\\s*3\\s*\\r?\\n\\s*([A-Za-z0-9_\\-]+)").find(text)
+                ?: return Charsets.UTF_8
+            return when (m.groupValues[1].uppercase()) {
+                "UTF-8", "UTF8" -> Charsets.UTF_8
+                "ANSI_936", "CP936", "GBK" -> Charset.forName("GBK")
+                "ANSI_950", "CP950", "BIG5" -> Charset.forName("Big5")
+                "ANSI_932", "CP932", "SJIS", "SHIFT_JIS" -> Charset.forName("SJIS")
+                "ANSI_949", "CP949", "EUC-KR" -> Charset.forName("EUC-KR")
+                "ANSI_1361", "JOHAB" -> Charset.forName("x-Johab")
+                "ANSI_874", "TIS-620" -> Charset.forName("TIS-620")
+                else -> if (m.groupValues[1].uppercase().startsWith("ANSI_125"))
+                    Charset.forName("windows-${m.groupValues[1].substring(5)}")
+                else Charsets.UTF_8
+            }
+        }
+
+        /** 整个文件为严格合法 UTF-8 且至少含一个非 ASCII 字符时返回 true（分块扫描）。 */
+        private fun isStrictUtf8WithNonAscii(file: File): Boolean {
+            var nonAscii = false
+            var pending = 0
+            val buf = ByteArray(64 * 1024)
+            file.inputStream().use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    var i = 0
+                    while (i < n) {
+                        val b0 = buf[i].toInt() and 0xFF
+                        if (pending > 0) {
+                            if (b0 and 0xC0 != 0x80) return false
+                            pending--
+                            i++
+                            continue
+                        }
+                        if (b0 < 0x80) { i++; continue }
+                        nonAscii = true
+                        pending = when {
+                            b0 and 0xE0 == 0xC0 -> 1
+                            b0 and 0xF0 == 0xE0 -> 2
+                            b0 and 0xF8 == 0xF0 -> 3
+                            else -> return false
+                        }
+                        i++
+                    }
+                }
+            }
+            return nonAscii && pending == 0
         }
     }
 }

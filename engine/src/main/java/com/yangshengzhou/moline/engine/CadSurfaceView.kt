@@ -12,7 +12,6 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
-import com.yangshengzhou.moline.core.GeometryModel
 import com.yangshengzhou.moline.core.HitTester
 
 /**
@@ -264,6 +263,8 @@ class CadSurfaceView @JvmOverloads constructor(
         renderPipeline.pick(wx, wy, tolPx / viewMatrix.scale)
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        // surfaceCreated 可能重复回调，避免启动多个渲染线程
+        if (renderThread != null) return
         running = true
         renderThread = RenderThread().also { it.start() }
     }
@@ -429,7 +430,8 @@ class CadSurfaceView @JvmOverloads constructor(
                     holder.unlockCanvasAndPost(canvas)
                 }
                 // 缩放百分比变化时通知 UI（相对适应屏幕基准）
-                val percent = (viewMatrix.scale / viewMatrix.baseScale * 100f).toInt()
+                val ratio = viewMatrix.scale / viewMatrix.baseScale
+                val percent = if (ratio.isFinite()) (ratio * 100f).toInt() else 100
                 if (percent != lastZoomPercent) {
                     lastZoomPercent = percent
                     // 渲染线程回调必须切回主线程，避免上层直接操作 UI/Compose 状态

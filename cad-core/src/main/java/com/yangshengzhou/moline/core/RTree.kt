@@ -33,7 +33,6 @@ class RTree private constructor(
 
     companion object {
         const val FANOUT = 16
-        private const val LEAF_BASE = 1_000_000_000
 
         fun build(boundsProvider: (Int) -> BoundingBox, count: Int): RTree {
             val nodeBounds = ArrayList<BoundingBox>()

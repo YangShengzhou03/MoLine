@@ -66,6 +66,11 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
      */
     @Volatile
     var fontResolver: ((String) -> Typeface?)? = null
+        set(value) {
+            field = value
+            // 解析器变更后旧映射全部失效，否则设置里改字体仍显示旧结果
+            synchronized(fontCache) { fontCache.clear() }
+        }
 
     /** 无字体命中时的兜底字体（由应用下发打包字体，不使用系统字族）。 */
     @Volatile
@@ -187,7 +192,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             var period = 0f
             for (i in 0 until n) {
                 val v = kotlin.math.abs(if (i < items.size) items[i] else 0.01f)
-                val seg = v.coerceAtLeast(0.01f)
+                // 非有限值（NaN/Infinity）无法参与 DashPathEffect，退化为点段
+                val seg = if (v.isFinite() && v > 0.01f) v else 0.01f
                 intervals[i] = seg
                 period += seg
             }
@@ -252,28 +258,23 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         overlayFillPaint.color = (brandInk and 0x00FFFFFF) or 0x2E000000
         selectionStrokePaint.color = brandInk
         selectionFillPaint.color = 0x33000000 or (brandInk and 0xFFFFFF)
-        val m = snapshot?.model ?: return
+        val snap = snapshot ?: return
+        val m = snap.model
         val vm = viewMatrix
         val g = m.geometry
         if (g.entityCount == 0) return
 
         val scale = vm.scale
-        if (scale <= 0f) return
+        if (!scale.isFinite() || scale <= 0f) return
         lodLevel = if (exportMode) 0 else resolveLod(scale)
         val rect = vm.visibleWorldRect()
         val viewBox = BoundingBox(rect[0], rect[1], rect[2], rect[3])
 
-        val rt = snapshot?.rtree
+        val rt = snap.rtree
         val visible = visibleScratch
         visible.clear()
-        if (rt != null) {
-            // R-tree 叶子已按实体包围盒精判相交，无需再逐实体复查
-            rt.queryVisible(viewBox, visible)
-        } else {
-            for (i in 0 until g.entityCount) {
-                if (intersects(g.boundsOf(i), viewBox)) visible.add(i)
-            }
-        }
+        // R-tree 叶子已按实体包围盒精判相交，无需再逐实体复查
+        rt.queryVisible(viewBox, visible)
 
         canvas.save()
         vm.applyTo(canvas)
@@ -301,7 +302,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         drawTexts(canvas, m, scale)
         drawAnnotationsText(canvas, scale)
         drawSearchHighlight(canvas, scale)
-        drawOverlayLabel(canvas, vm.viewWidth.toInt(), vm.viewHeight.toInt())
+        drawOverlayLabel(canvas, vm.viewWidth.toInt())
     }
 
     /**
@@ -333,9 +334,6 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         else -> false
     }
 
-    private fun intersects(a: BoundingBox, b: BoundingBox): Boolean =
-        a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY
-
     /**
      * 世界坐标网格（ADR-048，浩辰 CAD 风格）：仅在深色画布绘制。
      * 步长按 1-2-5 序列自适应缩放，使屏幕上网格间距保持在 24~120px；
@@ -356,6 +354,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         // 帧预算：单帧网格线数超上限时加倍步长抽稀，避免缩远时绘制量爆炸。
         val worldW = rect[2] - rect[0]
         val worldH = rect[3] - rect[1]
+        // 极端缩小/损坏视图矩阵下 worldW 可能为 Infinity，直接跳过避免死循环
+        if (!worldW.isFinite() || !worldH.isFinite()) return
         while ((worldW / step + worldH / step + 2f) > MAX_GRID_LINES) {
             step *= 2f
         }
@@ -447,7 +447,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
 
     /** ACI → 画布 RGB：白色系随底色反相（白底显黑 / 黑底显白）；深色底用提亮调色板保证可读。 */
     private fun displayColor(aci: Int): Int {
-        if (aci == 7 || aci == 255) return currentInk
+        // 0（BYBLOCK）/7/255 在深色画布上不可见，统一按当前墨线色处理
+        if (aci == 0 || aci == 7 || aci == 255) return currentInk
         val idx = aci.coerceIn(0, 255)
         return if (canvasMode == CANVAS_WHITE) ACI[idx] else ACI_DARK[idx]
     }
@@ -457,10 +458,12 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val resolver = fontResolver ?: return fallbackTypeface
         val file = text.fontFile.trim()
         val key = if (file.isEmpty()) EMPTY_FONT_KEY else file.uppercase()
-        if (fontCache.containsKey(key)) return fontCache[key]
-        val created = runCatching { resolver(file) }.getOrNull()
-        fontCache[key] = created
-        return created
+        return synchronized(fontCache) {
+            if (!fontCache.containsKey(key)) {
+                fontCache[key] = runCatching { resolver(file) }.getOrNull()
+            }
+            fontCache[key]
+        }
     }
 
     /** 文字在屏幕坐标绘制（绕过视图矩阵的 Y 翻转）；支持多行、垂直对齐、宽度因子与 FIT 拉伸。 */
@@ -473,7 +476,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             if (layer != null && layer.isFrozen) continue
             // 文字不随缩放隐藏（对齐参照查看器）：屏上过小时按最小可读尺寸兜底，
             // 整图适配视图下标注仍然可见，放大后恢复真实字高
-            val size = (text.height * scale * textScaleFactor).coerceAtLeast(MIN_TEXT_SCREEN_PX)
+            val size = (text.height * scale * textScaleFactor).let {
+                if (it.isFinite() && it > 0f) it.coerceAtLeast(MIN_TEXT_SCREEN_PX) else MIN_TEXT_SCREEN_PX
+            }
             // 先做视口裁剪再拆分多行，屏外文字零成本（大图屏外文字通常占多数）
             viewMatrix.worldToScreen(text.insertX, text.insertY, scratch)
             val sx = scratch[0]
@@ -484,7 +489,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             // 行距取 AutoCAD 默认单倍行距 ≈ 1.66 倍字高
             val lineHeight = size * 1.66f
             val widthFactor = if (text.widthFactor > 0f) text.widthFactor else 1f
-            val rotDeg = -Math.toDegrees(text.rotation.toDouble()).toFloat()
+            val rotDeg = if (text.rotation.isFinite()) -Math.toDegrees(text.rotation.toDouble()).toFloat() else 0f
 
             // 垂直对齐偏移（随文字旋转的本地坐标）：基线/底=0，中=块中心对锚点，顶=锚点在块顶
             val dy = when (text.verticalAlign) {
@@ -501,7 +506,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             textPaint.textSize = size
             // 字体替换优先（用户设置）；未命中回退到打包兜底字体
             textPaint.typeface = resolveTypeface(text) ?: fallbackTypeface
-            textPaint.textSkewX = text.obliqueSkew
+            textPaint.textSkewX = if (text.obliqueSkew.isFinite()) text.obliqueSkew else 0f
             textPaint.textAlign = when (text.align) {
                 1 -> Paint.Align.CENTER
                 2 -> Paint.Align.RIGHT
@@ -568,7 +573,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             canvas.translate(sx + alignOffset, sy + dy + i * lineHeight)
             // 字形坐标为 y 向上，画布 y 向下：翻转后按笔画绘制
             canvas.scale(stretch, -1f)
-            canvas.skew(text.obliqueSkew, 0f)
+            canvas.skew(if (text.obliqueSkew.isFinite()) text.obliqueSkew else 0f, 0f)
             for (glyph in run.glyphs) {
                 for (poly in glyph.strokes) {
                     if (poly.size < 4) continue
@@ -635,7 +640,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
                 annotationPath.reset()
                 annotationPath.moveTo(p[0], p[1])
                 var i = 2
-                while (i < p.size) {
+                while (i + 1 < p.size) {
                     annotationPath.lineTo(p[i], p[i + 1])
                     i += 2
                 }
@@ -661,7 +666,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val p = a.points
         if (p.size < 2) return
         viewMatrix.worldToScreen(p[0], p[1], scratch)
-        annotationTextPaint.textSize = (if (a.height > 0f) a.height * scale else 16f)
+        val h = a.height * scale
+        annotationTextPaint.textSize = if (h.isFinite() && h > 0f) h else 16f
         canvas.drawText(a.text, scratch[0], scratch[1], annotationTextPaint)
     }
 
@@ -761,7 +767,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         if (pts.size >= 2) {
             overlayPath.reset()
             var i = 0
-            while (i < pts.size) {
+            while (i + 1 < pts.size) {
                 val x = pts[i]
                 val y = pts[i + 1]
                 if (i == 0) overlayPath.moveTo(x, y) else overlayPath.lineTo(x, y)
@@ -791,7 +797,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         canvas.drawCircle(s.x, s.y, r, overlayLinePaint)
     }
 
-    private fun drawOverlayLabel(canvas: Canvas, width: Int, height: Int) {
+    private fun drawOverlayLabel(canvas: Canvas, width: Int) {
         val ov = overlay ?: return
         val label = ov.label ?: return
         val tw = overlayLabelTextPaint.measureText(label)

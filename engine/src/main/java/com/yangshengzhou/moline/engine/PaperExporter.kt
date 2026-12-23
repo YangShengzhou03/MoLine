@@ -72,6 +72,8 @@ object PaperExporter {
             val vm = paperViewMatrix(pageMm.first, pageMm.second, pxPerMm, scale, centerX, centerY)
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            // 出图不区分屏幕 LOD：小比例（如 1:100）下屏幕阈值会丢弃实体
+            pipeline.exportMode = true
             pipeline.fontResolver = fontResolver
             pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)
@@ -116,6 +118,8 @@ object PaperExporter {
             val vm = paperViewMatrix(pageMm.first, pageMm.second, 1f, scale, centerX, centerY)
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            // 出图不区分屏幕 LOD：小比例（如 1:100）下屏幕阈值会丢弃实体
+            pipeline.exportMode = true
             pipeline.fontResolver = fontResolver
             pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)

@@ -162,6 +162,8 @@ fun ViewerScreen(
     isFavorite: Boolean,
     measureUnit: MeasureUnit,
     exportFactor: Int,
+    /** 导出倍率选择后回传并持久化（设置页共享同一值）。 */
+    onExportFactorChange: (Int) -> Unit = {},
     /** 深色画布网格显示开关。 */
     showGrid: Boolean,
     /** 线宽渲染开关：按图纸线宽 / 统一细线。 */
@@ -762,9 +764,11 @@ fun ViewerScreen(
     // 手势（拖动/捏合/惯性）结束后记录查看位置，重开同一图纸时恢复；
     // lambda 用 rememberUpdatedState 拿最新 model，避免闭包捕获首帧 null
     val modelForSave by rememberUpdatedState(activeModel)
+    // 仅模型空间保存视图；布局页视图不应覆盖模型空间位置
+    val layoutForSave by rememberUpdatedState(layoutIndex)
     LaunchedEffect(surfaceView) {
         surfaceView.onGestureEnd = {
-            if (modelForSave != null) {
+            if (modelForSave != null && layoutForSave == 0) {
                 val c = surfaceView.centerWorld()
                 onSaveViewState(c[0], c[1], surfaceView.viewMatrixSnapshot().scale)
             }
@@ -783,8 +787,10 @@ fun ViewerScreen(
             emptyList()
         } else {
             activeModel?.geometry?.textEntities
+                ?.asSequence()
                 ?.filter { it.content.contains(q, ignoreCase = true) }
                 ?.take(100)
+                ?.toList()
                 ?: emptyList()
         }
     }
@@ -1121,66 +1127,76 @@ fun ViewerScreen(
             }
 
             if (model != null) {
-                // 布局页签：模型空间 + PaperSpace 布局（图纸含布局时显示）
-                if (layoutNames.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 12.dp, top = 54.dp),
-                    ) {
-                        val tabs = listOf(stringResource(R.string.space_model)) + layoutNames
-                        tabs.forEachIndexed { i, name ->
-                            val selected = layoutIndex == i
-                            Surface(
-                                shape = LeafRadius.Capsule,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                shadowElevation = 4.dp,
-                                modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { layoutIndex = i },
-                            ) {
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.labelMedium,
+                // 顶部工具条：布局页签（可横向滚动）+ 缩放百分比胶囊，同一行内避免互相遮挡
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, top = 54.dp, end = 12.dp),
+                ) {
+                    if (layoutNames.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            val tabs = listOf(stringResource(R.string.space_model)) + layoutNames
+                            tabs.forEachIndexed { i, name ->
+                                val selected = layoutIndex == i
+                                Surface(
+                                    shape = LeafRadius.Capsule,
                                     color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.colorScheme.surface
                                     },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                )
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { layoutIndex = i },
+                                ) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                }
-                // 缩放百分比胶囊
-                Surface(
-                    shape = LeafRadius.Capsule,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 54.dp, end = 12.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            surfaceView.fitToView()
-                        },
-                ) {
-                    Text(
-                        text = stringResource(R.string.zoom_percent, zoomPercent),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    // 缩放百分比胶囊
+                    Surface(
+                        shape = LeafRadius.Capsule,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                surfaceView.fitToView()
+                            },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zoom_percent, zoomPercent),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
                 }
                 // 快速模式提示胶囊（左下）：大图纸自动降载，明确告知而非卡死
                 if (fastMode) {
@@ -1208,7 +1224,7 @@ fun ViewerScreen(
                         shadowElevation = 4.dp,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 54.dp),
+                            .padding(top = 92.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1383,6 +1399,7 @@ fun ViewerScreen(
                     onDismissRequest = {
                         pick = null
                         overlay.selection = -1
+                        surfaceView.setMeasureOverlay(overlay)
                     },
                     shape = LeafRadius.Sheet,
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -1399,6 +1416,7 @@ fun ViewerScreen(
                         onClose = {
                             pick = null
                             overlay.selection = -1
+                            surfaceView.setMeasureOverlay(overlay)
                         },
                     )
                 }
@@ -1532,6 +1550,7 @@ fun ViewerScreen(
                                 TextButton(
                                     onClick = {
                                         showExport = false
+                                        onExportFactorChange(factor)
                                         exportAt(factor)
                                     },
                                 ) {

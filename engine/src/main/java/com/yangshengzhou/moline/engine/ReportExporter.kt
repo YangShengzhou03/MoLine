@@ -36,7 +36,7 @@ object ReportExporter {
         val bounds = model.bounds
         val w = bounds.width
         val h = bounds.height
-        if (w <= 0f || h <= 0f) return null
+        if (!w.isFinite() || !h.isFinite() || w <= 0f || h <= 0f) return null
 
         val pageWidth = if (w >= h) A4_LONG else A4_SHORT
         val pageHeight = if (w >= h) A4_SHORT else A4_LONG
@@ -54,6 +54,8 @@ object ReportExporter {
             }
             val pipeline = RenderPipeline(vm)
             pipeline.canvasMode = RenderPipeline.CANVAS_WHITE
+            // 整图页同样关闭 LOD，避免缩远后实体被抽稀
+            pipeline.exportMode = true
             pipeline.fontResolver = fontResolver
             pipeline.fallbackTypeface = fallbackTypeface
             pipeline.setModel(model)

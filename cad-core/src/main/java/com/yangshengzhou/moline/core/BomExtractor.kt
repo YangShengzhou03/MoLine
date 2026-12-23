@@ -10,7 +10,6 @@ object BomExtractor {
     data class Row(
         val blockName: String,
         val attribs: List<Pair<String, String>>,
-        val recordIndex: Int,
     )
 
     /** 同名块引用的汇总：出现次数、属性标签并集及各标签取值集合。 */
@@ -36,7 +35,7 @@ object BomExtractor {
             val idxs = groups[name] ?: emptyList()
             val rows = idxs.map { i ->
                 val ins = model.inserts[i]
-                Row(ins.blockName, ins.attribs.map { it.tag to it.value }, i)
+                Row(ins.blockName, ins.attribs.map { it.tag to it.value })
             }
             val tagOrder = ArrayList<String>()
             for (r in rows) {

@@ -34,7 +34,7 @@ object PdfExporter {
         val bounds = model.bounds
         val w = bounds.width
         val h = bounds.height
-        if (w <= 0f || h <= 0f) return null
+        if (!w.isFinite() || !h.isFinite() || w <= 0f || h <= 0f) return null
 
         // 图纸更宽则用横向 A4，否则竖向
         val pageWidth = if (w >= h) A4_LONG else A4_SHORT

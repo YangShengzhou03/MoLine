@@ -58,16 +58,21 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         linetype: Int = 0,
     ) {
         if (points.size < 4 || points.size % 2 != 0) return
+        // 损坏 DXF 可能给出 NaN/Infinity，进入 RTree/Canvas 后会污染包围盒甚至崩溃；统一兜底为 0
+        var hasBad = false
+        for (v in points) if (!v.isFinite()) { hasBad = true; break }
+        val safe = if (hasBad) FloatArray(points.size) { if (points[it].isFinite()) points[it] else 0f } else points
+        val safeWidth = if (width.isFinite() && width >= 0f) width else 0f
         val offset = vertexBuf.size
-        for (v in points) vertexBuf.add(v)
+        for (v in safe) vertexBuf.add(v)
         typeList.add(type.code)
         offsetList.add(offset)
-        countList.add(points.size / 2)
+        countList.add(safe.size / 2)
         layerList.add(layer)
         colorList.add(color)
-        widthList.add(width)
+        widthList.add(safeWidth)
         ltList.add(linetype)
-        if (inBounds) updateBounds(points)
+        if (inBounds) updateBounds(safe)
     }
 
     /** 追加一条文字（TEXT/MTEXT 解析后调用）；FIT 拉伸文字的插入点即两点中点。 */
@@ -101,8 +106,17 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         ltList.add(0)
         textList.add(
             TextEntity(
-                entityIndex, layer, content, x, y, height, rotation, align, color, widthFactor,
-                verticalAlign, fitWidth, obliqueSkew, fontHint, fontFile, bigFontFile,
+                entityIndex, layer, content,
+                if (x.isFinite()) x else 0f,
+                if (y.isFinite()) y else 0f,
+                if (height.isFinite() && height > 0f) height else 0f,
+                if (rotation.isFinite()) rotation else 0f,
+                align, color,
+                if (widthFactor.isFinite() && widthFactor > 0f) widthFactor else 1f,
+                verticalAlign,
+                if (fitWidth.isFinite() && fitWidth > 0f) fitWidth else 0f,
+                if (obliqueSkew.isFinite()) obliqueSkew else 0f,
+                fontHint, fontFile, bigFontFile,
             ),
         )
     }

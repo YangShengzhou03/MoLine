@@ -78,7 +78,6 @@ class ShxFont private constructor(
     private val glyphCache = HashMap<Int, ShxGlyph>()
     private val subshapeCache = HashMap<Int, ShxGlyph>()
 
-    val charCount: Int get() = data.size
     val isBigFont: Boolean get() = fontType == TYPE_BIGFONT
 
     fun hasChar(code: Int): Boolean = data.containsKey(code)
@@ -212,7 +211,7 @@ class ShxFont private constructor(
         val lo = code and 0xFF
         if (raw.size >= 2 && (raw[0].toInt() and 0xFF) == hi && (raw[1].toInt() and 0xFF) == lo) {
             var s = 2
-            if (raw[s].toInt() == 0) s++
+            if (s < raw.size && raw[s].toInt() == 0) s++
             return raw.copyOfRange(s, raw.size)
         }
         return raw
@@ -229,11 +228,14 @@ class ShxFont private constructor(
         var i = 0
         while (i < bytecode.size) {
             val b = bytecode[i].toInt() and 0xFF
-            i = if (b <= 15) special(b, bytecode, i, st, depth) else {
+            val next = if (b <= 15) {
+                special(b, bytecode, i, st, depth)
+            } else {
                 st.pendingAdvance = false
                 vector(b, st)
                 i
-            } + 1
+            }
+            i = next + 1
         }
         if (st.pendingAdvance) {
             st.hasAdvance = abs(st.cx) > EPS || !hasInk(st)
@@ -300,11 +302,14 @@ class ShxFont private constructor(
             }
             3 -> { // 缩放除
                 st.pendingAdvance = false
-                st.scale /= (t[index + 1].toInt() and 0xFF).toFloat()
+                if (index + 1 >= t.size) return index
+                val divisor = (t[index + 1].toInt() and 0xFF).toFloat()
+                if (divisor != 0f) st.scale /= divisor
                 return index + 1
             }
             4 -> { // 缩放乘
                 st.pendingAdvance = false
+                if (index + 1 >= t.size) return index
                 st.scale *= (t[index + 1].toInt() and 0xFF).toFloat()
                 return index + 1
             }
@@ -327,6 +332,7 @@ class ShxFont private constructor(
                 return subshape(t, index, st, depth)
             }
             8 -> { // 单位移
+                if (index + 2 >= t.size) return index
                 val dx = t[index + 1].toInt()
                 val dy = t[index + 2].toInt()
                 st.cx += dx * st.scale
@@ -393,14 +399,14 @@ class ShxFont private constructor(
                 if (verticalDualMode && (t[i].toInt() and 0xFF) == 0x8E) return i
                 if (verticalDualMode && (t[i].toInt() and 0xFF) == 0x8F) return i + 1
                 num = t[i].toInt() and 0xFF
-                if (num == 0 && i + 1 < t.size) {
+                if (num == 0 && i + 2 < t.size) {
                     i++
                     num = ((t[i].toInt() and 0xFF) shl 8) or (t[i + 1].toInt() and 0xFF)
-                    i++
+                    i += 2
                     if (i + 1 < t.size) {
                         startX = t[i].toInt() * st.scale
                         startY = t[i + 1].toInt() * st.scale
-                        i++
+                        i += 2
                         if (i < t.size) {
                             if (isExtended) {
                                 subH = (t[i].toInt() and 0xFF) * st.scale
@@ -478,15 +484,20 @@ class ShxFont private constructor(
         var e = e0
         when (t[e].toInt() and 0xFF) {
             0, 1, 2, 5, 6 -> {}
-            3, 4, 8, 10 -> e += 2
+            3, 4 -> e += 1
+            8, 10 -> e += 2
             7 -> {
                 when (fontType) {
                     TYPE_SHAPES -> e += 1
                     TYPE_BIGFONT -> {
                         e++
-                        if (verticalDualMode && (t[e].toInt() and 0xFF) == 0x8E) e++
-                        else if (verticalDualMode && (t[e].toInt() and 0xFF) == 0x8F) e += 2
-                        else if ((t[e].toInt() and 0xFF) == 0) e += if (isExtended) 6 else 5
+                        if (e < t.size) {
+                            when (t[e].toInt() and 0xFF) {
+                                0x8E -> Unit
+                                0x8F -> if (verticalDualMode) e++
+                                0 -> e += if (isExtended) 6 else 5
+                            }
+                        }
                     }
                     else -> e += 2
                 }
@@ -499,6 +510,7 @@ class ShxFont private constructor(
                     if (e >= t.size) break
                     val b = t[e].toInt() and 0xFF
                     if (a == 0 && b == 0) break
+                    e++
                 }
             }
             11 -> e += 5
@@ -508,6 +520,7 @@ class ShxFont private constructor(
                 while (e < t.size) {
                     val a = t[e].toInt() and 0xFF
                     e++
+                    if (e >= t.size) break
                     val b = t[e].toInt() and 0xFF
                     if ((a == 0 && b == 0) || e + 1 >= t.size) break
                     e++
@@ -782,15 +795,22 @@ class ShxFont private constructor(
             val tableLen = c.i16()
             if (count <= 0) throw IllegalArgumentException("bad char count")
             c.skip(tableLen * 4)
-            val data = HashMap<Int, ByteArray>(count * 2)
+            // 先读完偏移表再取数据：条目彼此连续，字形数据在其后，不能边读条目边跳转。
+            val recs = ArrayList<LongArray>(count)
             for (k in 0 until count) {
                 val code = c.u16()
                 val len = c.u16()
                 val offset = c.u32()
                 if (code == 0 && len == 0 && offset == 0L) continue
+                recs.add(longArrayOf(code.toLong(), len.toLong(), offset))
+            }
+            val data = HashMap<Int, ByteArray>(recs.size * 2)
+            for (r in recs) {
+                val offset = r[2]
+                if (offset < 0L || offset > Int.MAX_VALUE) continue
                 c.position = offset.toInt()
-                val b = c.read(len) ?: continue
-                data[code] = b
+                val b = c.read(r[1].toInt()) ?: continue
+                data[r[0].toInt()] = b
             }
             var info = ""
             var baseUp = 8
@@ -855,7 +875,7 @@ class ShxFont private constructor(
 
         private fun parseUnifont(c: Cursor): ShxFont {
             val count = c.i32()
-            if (count <= 0) throw IllegalArgumentException("bad unifont count")
+            if (count <= 0 || count > 1_000_000) throw IllegalArgumentException("bad unifont count")
             val infoLen = c.i16()
             val infoBlock = c.read(infoLen) ?: ByteArray(0)
             var info = ""

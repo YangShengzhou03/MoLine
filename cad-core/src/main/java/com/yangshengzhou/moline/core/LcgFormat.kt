@@ -171,12 +171,14 @@ object LcgFormat {
         repeat(layerCount) {
             layers.add(Layer(it, readString(b), b.readInt(), b.readBoolean()))
         }
+        validateLayerIds(g, layerCount)
         val blocks = LinkedHashMap<String, BlockDefinition>(blockCount)
         repeat(blockCount) {
             val name = readString(b)
             val baseX = b.readFloat()
             val baseY = b.readFloat()
-            blocks[name] = BlockDefinition(name, baseX, baseY, readGeometry(b, b.readInt(), b.readInt(), b.readInt()))
+            val bg = readGeometry(b, b.readInt(), b.readInt(), b.readInt())
+            blocks[name] = BlockDefinition(name, baseX, baseY, bg)
         }
         val inserts = ArrayList<InsertRecord>(insertCount)
         repeat(insertCount) {
@@ -188,7 +190,9 @@ object LcgFormat {
         repeat(layoutCount) {
             val name = readString(b)
             val g = readGeometry(b, b.readInt(), b.readInt(), b.readInt())
+            validateLayerIds(g, layerCount)
             val li = b.readInt()
+            require(li in 0..MAX_ENTITIES) { "layout insert count out of range: $li" }
             val layoutInserts = ArrayList<InsertRecord>(li)
             repeat(li) { layoutInserts.add(readInsert(b)) }
             val bounds = BoundingBox(b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat())
@@ -207,6 +211,13 @@ object LcgFormat {
             linetypes = linetypes,
             layouts = layouts,
         )
+    }
+
+    /** 损坏缓存的 layerId 越界会让渲染层 layers[index] 崩溃，读取时统一拒绝。 */
+    private fun validateLayerIds(g: GeometryModel, layerCount: Int) {
+        for (id in g.layerIds) {
+            require(id in 0 until layerCount) { "layerId out of range: $id" }
+        }
     }
 
     private fun readInsert(b: DataInputStream): InsertRecord = InsertRecord(

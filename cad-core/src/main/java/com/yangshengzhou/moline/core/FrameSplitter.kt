@@ -243,10 +243,10 @@ object FrameSplitter {
             val left = vert.firstOrNull { v ->
                 abs(v.at - top.x1) < 2f && abs(v.y1 - bottom.at) < 2f && abs(v.y2 - top.at) < 2f
             } ?: continue
-            val right = vert.firstOrNull { v ->
+            if (vert.none { v ->
                 v !== left && abs(v.at - top.x2) < 2f &&
                     abs(v.y1 - bottom.at) < 2f && abs(v.y2 - top.at) < 2f
-            } ?: continue
+            }) continue
             val w = top.x2 - top.x1
             val h = top.at - bottom.at
             val ratio = w / h
@@ -446,12 +446,13 @@ object FrameSplitter {
         }
         val pageTexts = ArrayList<TextEntity>()
         for (t in g.textEntities) {
-            val ni = indexMap[t.entityIndex]
+            // 块展开文字可能带 -1 实体索引，越界时跳过
+            val ni = if (t.entityIndex in 0 until g.entityCount) indexMap[t.entityIndex] else -1
             if (ni >= 0) pageTexts.add(t.copy(entityIndex = ni))
         }
         val pageInserts = ArrayList<InsertRecord>()
         for (ins in model.inserts) {
-            val ni = indexMap[ins.entityIndex]
+            val ni = if (ins.entityIndex in 0 until g.entityCount) indexMap[ins.entityIndex] else -1
             if (ni >= 0) pageInserts.add(ins.copy(entityIndex = ni))
         }
 

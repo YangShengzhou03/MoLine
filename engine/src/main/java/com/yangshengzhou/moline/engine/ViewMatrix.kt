@@ -67,8 +67,11 @@ class ViewMatrix(
     private fun fitBounds(minX: Float, minY: Float, maxX: Float, maxY: Float) {
         val w = maxX - minX
         val h = maxY - minY
+        if (!w.isFinite() || !h.isFinite() || !viewWidth.isFinite() || !viewHeight.isFinite()) return
         if (w <= 0f || h <= 0f || viewWidth <= 0f || viewHeight <= 0f) return
-        scale = minOf(viewWidth / w, viewHeight / h) * 0.9f
+        val fit = minOf(viewWidth / w, viewHeight / h) * 0.9f
+        if (!fit.isFinite() || fit <= 0f) return
+        scale = fit
         baseScale = scale
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f

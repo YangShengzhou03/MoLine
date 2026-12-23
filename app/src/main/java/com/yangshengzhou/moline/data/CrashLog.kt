@@ -55,7 +55,7 @@ object CrashLog {
 
     /** 最新一份崩溃日志内容；无则 null。 */
     fun latest(context: Context): String? {
-        val dir = File(context.filesDir, DIR) ?: return null
+        val dir = File(context.filesDir, DIR)
         val files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }
             ?: return null
         val file = files.firstOrNull() ?: return null

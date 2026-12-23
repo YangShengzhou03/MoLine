@@ -45,6 +45,7 @@ object MeasureMath {
         if (!value.isFinite()) return "-- $suffix"
         val d = decimals.coerceIn(0, 2)
         val converted = (value * unit.lengthFactor)
+        if (!converted.isFinite()) return "-- $suffix"
         return String.format(Locale.US, "%.${d}f %s", converted, suffix)
     }
 
@@ -62,6 +63,7 @@ object MeasureMath {
         val d = decimals.coerceIn(0, 2)
         val f = unit.lengthFactor
         val converted = value * f * f
+        if (!converted.isFinite()) return "-- $suffix"
         return String.format(Locale.US, "%.${d}f %s", converted, suffix)
     }
 

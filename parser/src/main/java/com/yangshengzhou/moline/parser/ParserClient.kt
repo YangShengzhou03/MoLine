@@ -91,8 +91,12 @@ class ParserClient(private val context: Context) {
         )
         if (!bound) return ParseResult(null, "parser service unavailable")
 
-        val completed = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-        runCatching { context.unbindService(connection) }
+        // 协程取消会让 await 抛 InterruptedException，finally 保证解绑，避免服务连接泄漏
+        val completed = try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } finally {
+            runCatching { context.unbindService(connection) }
+        }
         if (!completed) {
             Log.w(TAG, "parse timeout after ${timeoutMs}ms")
             return ParseResult(null, "timeout after ${timeoutMs}ms")

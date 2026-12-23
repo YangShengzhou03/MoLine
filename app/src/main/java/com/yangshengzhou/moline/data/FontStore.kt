@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.yangshengzhou.moline.core.ShxFonts
 import java.io.File
+import java.io.IOException
 
 /**
  * 字体文件的本地存储（filesDir/fonts）：支撑 SHX/TTF 字体替换。
@@ -16,7 +17,7 @@ class FontStore(context: Context) {
 
     private val appContext = context.applicationContext
     private val dir: File = File(appContext.filesDir, "fonts")
-    private val cache = java.util.concurrent.ConcurrentHashMap<String, Typeface?>()
+    private val cache = java.util.Collections.synchronizedMap(HashMap<String, Typeface?>())
 
     companion object {
         /** 无字体命中时的默认字体（内置中文字体，非系统字体）。 */
@@ -79,7 +80,20 @@ class FontStore(context: Context) {
             } catch (t: Throwable) {
                 null
             } ?: return null
-            input.use { src -> target.outputStream().use { src.copyTo(it) } }
+            input.use { src ->
+                target.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = src.read(buf)
+                        if (n < 0) break
+                        total += n
+                        // size 元数据可能缺失，复制过程仍需硬性限流，避免占满存储
+                        if (total > MAX_IMPORT_BYTES) throw IOException("font too large")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
             // SHX 形文件需注册到全局注册表，渲染时按笔画绘制（非 TypeFace）
             if (target.name.lowercase().endsWith(".shx")) {
                 val ok = runCatching {
