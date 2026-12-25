@@ -735,7 +735,6 @@ private fun DataPane(
                 text = thumbCacheSize?.let { formatBytes(it) }
                     ?: stringResource(R.string.settings_cache_calculating),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -744,25 +743,37 @@ private fun DataPane(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            ClearCacheButton(onClick = onClearThumbCache)
+            // 缓存为 0 时按钮置灰：没有可清的内容就不给可点入口
+            ClearCacheButton(
+                enabled = thumbCacheSize != null && thumbCacheSize > 0L,
+                onClick = onClearThumbCache,
+            )
         }
     }
 }
 
-/** 清除缓存主按钮：全宽品牌蓝胶囊。 */
+/** 清除缓存主按钮：全宽品牌蓝胶囊，无缓存内容时置灰。 */
 @Composable
-private fun ClearCacheButton(onClick: () -> Unit) {
+private fun ClearCacheButton(enabled: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = LeafRadius.Control,
-        color = MaterialTheme.colorScheme.primary,
+        color = if (enabled) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = stringResource(R.string.settings_clear_now),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onPrimary,
-            fontWeight = FontWeight.Bold,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()

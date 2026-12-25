@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -99,11 +100,14 @@ import com.yangshengzhou.moline.ui.theme.LeafRadius
 import com.yangshengzhou.moline.ui.theme.LeafSpacing
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val TAG = "Moline/Main"
 
 class MainActivity : ComponentActivity() {
 
@@ -350,6 +354,15 @@ private fun LeafApp(
     var savedHiddenLayers by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var parseDiag by remember { mutableStateOf<String?>(null) }
     var layerCounts by remember { mutableStateOf(IntArray(0)) }
+    // 打开图纸的后台任务绝不允许把异常抛成进程崩溃，统一降级为"打开失败 + 重试"
+    val loadCrashHandler = remember {
+        CoroutineExceptionHandler { _, e ->
+            Log.e(TAG, "load document failed", e)
+            loading = false
+            openFailed = true
+            parseDiag = e.message ?: e.javaClass.simpleName
+        }
+    }
     var pendingPdf by remember { mutableStateOf<ByteArray?>(null) }
     // BOM（块属性明细表）CSV 文本，写文件由 SAF 完成
     var pendingCsv by remember { mutableStateOf<String?>(null) }
@@ -504,7 +517,7 @@ private fun LeafApp(
         parseDiag = null
         parseJob?.cancel()
         page = LeafPage.VIEWER
-        parseJob = scope.launch(Dispatchers.IO) {
+        parseJob = scope.launch(Dispatchers.IO + loadCrashHandler) {
             // 复制阶段 0-40%：快照新鲜（存在且大小一致）直接复用，秒开且不依赖 SAF 授权
             val snapshot = if (FileSupport.hasFreshSnapshot(context, uri)) {
                 loadProgress = 40
@@ -519,6 +532,9 @@ private fun LeafApp(
             // 栅格类（位图 / PDF）：不进矢量解析，直接进独立查看屏
             val snapshotFormat = if (snapshot != null) ParseSupport.formatOf(snapshot) else null
             if (snapshot != null && snapshotFormat != null && ParseSupport.isRaster(snapshotFormat)) {
+                // 记录读写在 IO 线程完成，主线程只负责更新状态
+                repo.touch(uri.toString(), name)
+                val updated = repo.all()
                 withContext(Dispatchers.Main) {
                     loadProgress = 100
                     loading = false
@@ -526,20 +542,20 @@ private fun LeafApp(
                     rasterKind = snapshotFormat
                     rasterName = name
                     archiveFile = null
-                    repo.touch(uri.toString(), name)
-                    records = repo.all()
+                    records = updated
                     page = LeafPage.RASTER
                 }
                 return@launch
             }
             if (snapshotFormat == "ZIP" && snapshot != null) {
+                repo.touch(uri.toString(), name)
+                val updated = repo.all()
                 withContext(Dispatchers.Main) {
                     loadProgress = 100
                     loading = false
                     archiveFile = snapshot
                     rasterFile = null
-                    repo.touch(uri.toString(), name)
-                    records = repo.all()
+                    records = updated
                     page = LeafPage.ARCHIVE
                 }
                 return@launch
@@ -564,6 +580,18 @@ private fun LeafApp(
             } else {
                 diag = "snapshot copy failed"
             }
+            // 图层计数（百万级实体扫描）与记录读写都留在 IO 线程，主线程只赋值
+            val counts = parsed?.let { m ->
+                IntArray(m.layers.size).also { c ->
+                    for (id in m.geometry.layerIds) if (id in c.indices) c[id]++
+                }
+            }
+            val updated = if (parsed != null) {
+                repo.touch(uri.toString(), name)
+                repo.all()
+            } else {
+                null
+            }
             withContext(Dispatchers.Main) {
                 loadProgress = 100
                 loading = false
@@ -574,13 +602,8 @@ private fun LeafApp(
                     parseDiag = null
                     settings.openCount = settings.openCount + 1
                     model = parsed
-                    // 各图层实体计数（图层面板展示）；展开后模型只读，主线程一次 O(n) 扫描
-                    val counts = IntArray(parsed.layers.size)
-                    val ids = parsed.geometry.layerIds
-                    for (id in ids) if (id in counts.indices) counts[id]++
-                    layerCounts = counts
-                    repo.touch(uri.toString(), name)
-                    records = repo.all()
+                    counts?.let { layerCounts = it }
+                    updated?.let { records = it }
                 }
             }
         }
@@ -1000,6 +1023,7 @@ private fun LeafApp(
                             batch.forEach {
                                 repo.remove(it.uri)
                                 FileSupport.deleteSnapshot(context, Uri.parse(it.uri))
+                                settings.clearDrawingState(it.uri)
                             }
                             records = repo.all()
                             Toast.makeText(context, R.string.records_removed, Toast.LENGTH_SHORT).show()

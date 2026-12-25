@@ -59,6 +59,8 @@
     <string name="more_about_text">Moline is a free, offline, ad-free professional CAD drawing viewer: browse, measure, and inspect DWG / DXF files. Ink for the line, screen for the paper — see every drawing with perfect clarity.</string>
     <string name="more_clear_history">Clear Recent History</string>
     <string name="more_identity">Offline DWG viewer · Zero permissions · On-device</string>
+    <string name="more_section_tools">Tools</string>
+    <string name="more_section_data">Local data</string>
     <string name="more_section_formats">Supported formats</string>
     <string name="more_settings_summary">Appearance · Measure · General</string>
     <string name="more_help_summary">Gestures · Measure · Markup · Export</string>

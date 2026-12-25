@@ -173,6 +173,9 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         pathEffect = DashPathEffect(floatArrayOf(8f, 5f), 0f)
     }
 
+    /** 富文本按行拆分结果缓存：模型只读，拆分结果可复用，避免每帧重建对象。 */
+    private val richLineCache = HashMap<TextEntity, List<List<TextRun>>>()
+
     fun setModel(model: DrawingModel): RenderPipeline {
         val rtree = RTree.build({ i -> model.geometry.boundsOf(i) }, model.entityCount)
         val effects = arrayOfNulls<PathEffect?>(model.linetypes.size)
@@ -180,6 +183,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         buildLinetypeEffects(model, effects, periods)
         val hatchByEntity = HashMap<Int, HatchLoops>()
         for (h in model.geometry.hatchLoops) hatchByEntity[h.entityIndex] = h
+        richLineCache.clear()
         // 先构建完所有派生资源，最后一次赋值发布；读取方只会看到完整快照。
         snapshot = Snapshot(model, rtree, effects, periods, hatchByEntity)
         return this
@@ -648,6 +652,24 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         }
     }
 
+    /** 按 \n 拆行、按片段拆分，结果与模型同生命周期（见 [richLineCache]）。 */
+    private fun splitRichLines(text: TextEntity): List<List<TextRun>> {
+        val lines = ArrayList<List<TextRun>>()
+        var cur = ArrayList<TextRun>()
+        for (r in text.runs) {
+            val parts = r.text.split('\n')
+            for ((idx, part) in parts.withIndex()) {
+                if (idx > 0) {
+                    lines.add(cur)
+                    cur = ArrayList()
+                }
+                if (part.isNotEmpty()) cur.add(r.copy(text = part))
+            }
+        }
+        lines.add(cur)
+        return lines
+    }
+
     /**
      * MTEXT 富文本绘制：按片段依次测量并绘制，保留粗体/斜体/颜色/相对字高。
      * 多行按 \n 拆分，对齐按整行总宽计算。
@@ -663,19 +685,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         lineHeight: Float,
         rotDeg: Float,
     ) {
-        val lines = ArrayList<MutableList<TextRun>>()
-        var cur = ArrayList<TextRun>()
-        for (r in text.runs) {
-            val parts = r.text.split('\n')
-            for ((idx, part) in parts.withIndex()) {
-                if (idx > 0) {
-                    lines.add(cur)
-                    cur = ArrayList()
-                }
-                if (part.isNotEmpty()) cur.add(r.copy(text = part))
-            }
-        }
-        lines.add(cur)
+        val lines = richLineCache.getOrPut(text) { splitRichLines(text) }
         val base = resolveTypeface(text) ?: fallbackTypeface
         val alignOffset = when (text.align) {
             1 -> 0.5f

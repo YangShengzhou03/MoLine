@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 零权限：不声明 INTERNET，不声明存储权限（文件访问走 SAF） -->
+    <!-- allowBackup=false：图纸快照只在本地，不允许系统自动备份到云端 -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

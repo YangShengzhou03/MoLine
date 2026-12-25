@@ -170,6 +170,14 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    /** 删除图纸记录时同步清掉该图纸的视图/图层状态，避免 SharedPreferences 无限增长。 */
+    fun clearDrawingState(uri: String) {
+        prefs.edit()
+            .remove(KEY_VIEW_STATE_PREFIX + uri)
+            .remove(KEY_LAYER_STATE_PREFIX + uri)
+            .apply()
+    }
+
     /** 累计成功打开图纸次数（评分引导依据）。 */
     var openCount: Int
         get() = prefs.getInt(KEY_OPEN_COUNT, 0)

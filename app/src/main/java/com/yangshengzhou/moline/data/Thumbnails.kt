@@ -13,6 +13,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.math.BigInteger
+import java.security.MessageDigest
 
 /**
  * 图纸缩略图加载器：内存 LRU + 磁盘 PNG 两级缓存。
@@ -110,7 +112,9 @@ object Thumbnails {
         }
     }
 
-    private fun key(uri: String): String = uri.hashCode().toString()
+    /** 以 URI 的 MD5 作缓存键：32 位 hashCode 会碰撞，碰撞时不同图纸会串用缩略图。 */
+    private fun key(uri: String): String =
+        BigInteger(1, MessageDigest.getInstance("MD5").digest(uri.toByteArray())).toString(16)
 
     /** 清空内存与磁盘缩略图缓存（设置页「清除缩略图缓存」入口）。 */
     fun clear(context: Context) {

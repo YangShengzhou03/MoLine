@@ -1127,19 +1127,43 @@ fun ViewerScreen(
             }
 
             if (model != null) {
-                // 顶部工具条：布局页签（可横向滚动）+ 缩放百分比胶囊，同一行内避免互相遮挡
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                // 顶部工具条：缩放胶囊独占一行，布局页签在下一行独立排布，
+                // 避免同一行内页签与胶囊互相挤压（页签多时被压缩、胶囊被挤出屏幕）。
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .fillMaxWidth()
                         .padding(start = 12.dp, top = 54.dp, end = 12.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Surface(
+                            shape = LeafRadius.Capsule,
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 4.dp,
+                            modifier = Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                surfaceView.fitToView()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.zoom_percent, zoomPercent),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                     if (layoutNames.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
                                 .horizontalScroll(rememberScrollState()),
                         ) {
                             val tabs = listOf(stringResource(R.string.space_model)) + layoutNames
@@ -1173,29 +1197,6 @@ fun ViewerScreen(
                                 }
                             }
                         }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    // 缩放百分比胶囊
-                    Surface(
-                        shape = LeafRadius.Capsule,
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                surfaceView.fitToView()
-                            },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.zoom_percent, zoomPercent),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
                     }
                 }
                 // 快速模式提示胶囊（左下）：大图纸自动降载，明确告知而非卡死
@@ -1224,7 +1225,8 @@ fun ViewerScreen(
                         shadowElevation = 4.dp,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 92.dp),
+                            // 让开缩放行与页签行，避免胶囊叠在页签上
+                            .padding(top = if (layoutNames.isEmpty()) 104.dp else 152.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

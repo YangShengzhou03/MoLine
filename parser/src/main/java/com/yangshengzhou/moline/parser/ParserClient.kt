@@ -18,6 +18,7 @@ import com.yangshengzhou.moline.core.ParseStats
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 解析结果：模型为空时 [error] 携带可读诊断信息（失败环节 + 原始错误）。 */
 class ParseResult(val model: DrawingModel?, val error: String?)
@@ -35,6 +36,17 @@ class ParserClient(private val context: Context) {
 
     /** 带诊断的解析：失败时返回错误说明（用于打开失败诊断展示）。 */
     fun parseDetailed(sourcePath: String, timeoutMs: Long = ParseContracts.TIMEOUT_MS): ParseResult {
+        // 阻塞等待回传：主线程调用会死锁到超时，这里直接拒绝而不是静默卡死
+        check(Looper.myLooper() != Looper.getMainLooper()) { "parseDetailed 必须在工作线程调用" }
+        return runCatching { doParse(sourcePath, timeoutMs) }.getOrElse { e ->
+            // 取消必须继续向上抛，否则结构化并发失效
+            if (e is CancellationException) throw e
+            Log.w(TAG, "parse error", e)
+            ParseResult(null, "parse error: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun doParse(sourcePath: String, timeoutMs: Long): ParseResult {
         val latch = CountDownLatch(1)
         val result = arrayOfNulls<File>(1)
         var keep = false

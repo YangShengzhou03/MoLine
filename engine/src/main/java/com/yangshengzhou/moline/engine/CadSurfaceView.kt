@@ -263,10 +263,16 @@ class CadSurfaceView @JvmOverloads constructor(
         renderPipeline.pick(wx, wy, tolPx / viewMatrix.scale)
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        // surfaceCreated 可能重复回调，避免启动多个渲染线程
-        if (renderThread != null) return
+        // 先置 running：旧线程可能仍在绘制上一帧，它会看到该标志并继续用新 surface 出图
         running = true
-        renderThread = RenderThread().also { it.start() }
+        synchronized(lock) {
+            val current = renderThread
+            if (current != null && current.isAlive) {
+                lock.notifyAll()
+                return
+            }
+            renderThread = RenderThread().also { it.start() }
+        }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -279,9 +285,18 @@ class CadSurfaceView @JvmOverloads constructor(
         running = false
         stopFling()
         synchronized(lock) { lock.notifyAll() }
-        // 渲染线程 wait 超时为 200ms，短暂等待即可，避免 UI 线程长阻塞。
-        runCatching { renderThread?.join(200) }
-        renderThread = null
+        val thread = renderThread ?: return
+        runCatching { thread.join(200) }
+        // 仍在绘制（大图纸一帧可达数秒）时不置空：由线程退出时自行清理，避免出现两条渲染线程
+        if (!thread.isAlive) renderThread = null
+    }
+
+    /** View 从窗口移除时同样停掉渲染循环，避免线程滞留。 */
+    override fun onDetachedFromWindow() {
+        running = false
+        stopFling()
+        synchronized(lock) { lock.notifyAll() }
+        super.onDetachedFromWindow()
     }
 
     private fun requestRender() {
@@ -358,21 +373,30 @@ class CadSurfaceView @JvmOverloads constructor(
 
     private inner class RenderThread : Thread() {
         override fun run() {
-            while (running) {
-                try {
-                    val shouldDraw: Boolean
-                    synchronized(lock) {
-                        while (running && !dirty) {
-                            runCatching { lock.wait(200) }
+            try {
+                while (running) {
+                    try {
+                        val shouldDraw: Boolean
+                        synchronized(lock) {
+                            while (running && !dirty) {
+                                runCatching { lock.wait(200) }
+                            }
+                            shouldDraw = running && dirty
+                            if (shouldDraw) dirty = false
                         }
-                        shouldDraw = running && dirty
-                        if (shouldDraw) dirty = false
+                        if (!shouldDraw) continue
+                        applyPending()
+                        drawFrame()
+                    } catch (_: Throwable) {
+                        // 任何渲染异常（含 Error）都不能杀死渲染线程，否则黑屏不可恢复
                     }
-                    if (!shouldDraw) continue
-                    applyPending()
-                    drawFrame()
-                } catch (_: Throwable) {
-                    // 任何渲染异常（含 Error）都不能杀死渲染线程，否则黑屏不可恢复
+                }
+            } finally {
+                // 线程退出时自清引用；若此时 surface 仍有效（绘制期间被重建过），
+                // 必须补一条线程，否则视图永久黑屏。
+                synchronized(lock) {
+                    if (renderThread === this) renderThread = null
+                    if (running) renderThread = RenderThread().also { it.start() }
                 }
             }
         }

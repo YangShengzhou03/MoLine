@@ -10,7 +10,8 @@ class DrawingRepository(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("leafcad_records", Context.MODE_PRIVATE)
 
-    fun all(): List<DrawingRecord> = readRaw() ?: emptyList()
+    /** 全部记录，按最近打开时间倒序（"最近"页签的语义就是最近打开优先）。 */
+    fun all(): List<DrawingRecord> = (readRaw() ?: emptyList()).sortedByDescending { it.lastOpened }
 
     fun touch(uri: String, name: String) {
         // 记录数据损坏时拒绝写入，避免把整表清空（静默保留原数据）

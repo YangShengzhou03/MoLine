@@ -1,14 +1,10 @@
 package com.yangshengzhou.moline.ui.screen
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -33,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,9 +50,7 @@ import com.yangshengzhou.moline.data.FontStore
 import com.yangshengzhou.moline.data.LanguageMode
 import com.yangshengzhou.moline.data.ThemeMode
 import com.yangshengzhou.moline.engine.MeasureUnit
-import com.yangshengzhou.moline.ui.LeafGroupCard
 import com.yangshengzhou.moline.ui.LeafRowDivider
-import com.yangshengzhou.moline.ui.LeafTintedIconCircle
 import com.yangshengzhou.moline.ui.LeafTopBar
 import com.yangshengzhou.moline.ui.formatBytes
 import com.yangshengzhou.moline.ui.theme.LeafAlpha
@@ -177,7 +169,6 @@ fun MoreScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MainContent(
     thumbCacheSize: Long?,
@@ -189,6 +180,10 @@ private fun MainContent(
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 没有数据时动作入口直接消失，避免"清除"点了没有任何反应的假按钮
+    val hasCache = thumbCacheSize != null && thumbCacheSize > 0L
+    val hasRecords = recordCount > 0
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -197,165 +192,142 @@ private fun MainContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = LeafSpacing.ScreenH)
             .padding(top = 8.dp, bottom = LeafSpacing.ContentBottom),
-        verticalArrangement = Arrangement.spacedBy(LeafSpacing.Section),
     ) {
         IdentityHeader()
 
-        // 支持格式：本机直接可开的图纸与图片格式，替代主流「我」页的装饰性资料卡
-        LeafGroupCard {
-            Column(modifier = Modifier.padding(LeafSpacing.CardInner)) {
-                Text(
-                    text = stringResource(R.string.more_section_formats),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    SUPPORTED_FORMATS.forEach { FormatBadge(it) }
-                }
-            }
+        SectionHeader(R.string.more_section_tools)
+        ListRow(
+            icon = Icons.Rounded.Settings,
+            title = stringResource(R.string.settings_title),
+            summary = stringResource(R.string.more_settings_summary),
+            onClick = onSettings,
+        ) { Chevron() }
+        LeafRowDivider(startIndent = 40)
+        ListRow(
+            icon = Icons.AutoMirrored.Rounded.HelpOutline,
+            title = stringResource(R.string.more_help),
+            summary = stringResource(R.string.more_help_summary),
+            onClick = onHelp,
+        ) { Chevron() }
+        LeafRowDivider(startIndent = 40)
+        ListRow(
+            icon = Icons.Rounded.Feedback,
+            title = stringResource(R.string.feedback_title),
+            summary = stringResource(R.string.more_feedback_summary),
+            onClick = onFeedback,
+        ) { Chevron() }
+
+        SectionHeader(R.string.more_section_data)
+        ListRow(
+            icon = Icons.Rounded.Cached,
+            title = stringResource(R.string.more_cache_title),
+            summary = thumbCacheSize?.let { formatBytes(it) }
+                ?: stringResource(R.string.settings_cache_calculating),
+            onClick = if (hasCache) onClearCache else null,
+        ) {
+            if (hasCache) ClearAction(onClearCache)
+        }
+        LeafRowDivider(startIndent = 40)
+        ListRow(
+            icon = Icons.Rounded.History,
+            title = stringResource(R.string.more_records_title),
+            summary = pluralStringResource(R.plurals.more_records_count, recordCount, recordCount),
+            onClick = if (hasRecords) onClearHistory else null,
+        ) {
+            if (hasRecords) ClearAction(onClearHistory)
         }
 
-        LeafGroupCard {
-            ListRow(
-                icon = Icons.Rounded.Settings,
-                title = stringResource(R.string.settings_title),
-                summary = stringResource(R.string.more_settings_summary),
-                onClick = onSettings,
-            ) {
-                Chevron()
-            }
-            LeafRowDivider(startIndent = 62)
-            ListRow(
-                icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                title = stringResource(R.string.more_help),
-                summary = stringResource(R.string.more_help_summary),
-                onClick = onHelp,
-            ) {
-                Chevron()
-            }
-            LeafRowDivider(startIndent = 62)
-            ListRow(
-                icon = Icons.Rounded.Feedback,
-                title = stringResource(R.string.feedback_title),
-                summary = stringResource(R.string.more_feedback_summary),
-                onClick = onFeedback,
-            ) {
-                Chevron()
-            }
-        }
-
-        LeafGroupCard {
-            ListRow(
-                icon = Icons.Rounded.Cached,
-                title = stringResource(R.string.more_cache_title),
-                summary = thumbCacheSize?.let { formatBytes(it) }
-                    ?: stringResource(R.string.settings_cache_calculating),
-                onClick = onClearCache,
-            ) {
-                ClearLabel()
-            }
-            LeafRowDivider(startIndent = 62)
-            ListRow(
-                icon = Icons.Rounded.History,
-                title = stringResource(R.string.more_records_title),
-                summary = pluralStringResource(R.plurals.more_records_count, recordCount, recordCount),
-                onClick = onClearHistory,
-            ) {
-                ClearLabel()
-            }
-        }
+        SectionHeader(R.string.more_section_formats)
+        Text(
+            text = SUPPORTED_FORMATS.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Text(
             text = stringResource(R.string.more_footer),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LeafAlpha.Inactive),
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp),
+                .padding(top = 28.dp),
         )
     }
 }
 
-/** 应用标识：图标 + 名称 + 版本 + 一句话定位，无账号资料卡。 */
+/** 分区标题：细字重小标签，靠留白与分隔线区分层级，不使用卡片容器。 */
+@Composable
+private fun SectionHeader(@StringRes titleRes: Int) {
+    Text(
+        text = stringResource(titleRes),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 24.dp, bottom = 2.dp),
+    )
+}
+
+/** 应用标识：图标 + 名称 + 一句话定位，版本号靠右，无账号资料卡。 */
 @Composable
 private fun IdentityHeader() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .padding(top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             painter = painterResource(R.mipmap.ic_launcher_foreground),
             contentDescription = null,
             modifier = Modifier
-                .size(44.dp)
+                .size(46.dp)
                 .clip(LeafRadius.Card),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            }
-            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(R.string.more_identity),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun FormatBadge(text: String) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = LeafAlpha.Hairline)),
-    ) {
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
+            text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
 
-/** 列表行：图标圆底 + 标题/摘要 + 尾部动作，整行可点。 */
+/** 列表行：线性图标 + 标题/摘要 + 尾部动作，整行可点；无动作时整行不可点。 */
 @Composable
 private fun ListRow(
     icon: ImageVector,
     title: String,
     summary: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     trailing: @Composable () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LeafTintedIconCircle(icon = icon, circleSize = 38, iconSize = 20)
-        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(18.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(2.dp))
@@ -380,12 +352,17 @@ private fun Chevron() {
     )
 }
 
+/** 行内"清除"动作：只在真有数据时出现，点击区保持 48dp。 */
 @Composable
-private fun ClearLabel() {
+private fun ClearAction(onClick: () -> Unit) {
     Text(
         text = stringResource(R.string.more_clear),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .clip(LeafRadius.Capsule)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     )
 }
 

@@ -59,6 +59,8 @@
     <string name="more_about_text">墨线是一款免费、离线、无广告的专业 CAD 图纸查看器：支持 DWG / DXF 的浏览、测量与属性查看。以墨为线，以屏为纸——把每一张图纸看得清清楚楚。</string>
     <string name="more_clear_history">清除最近记录</string>
     <string name="more_identity">离线 DWG 看图 · 零权限 · 本机存储</string>
+    <string name="more_section_tools">工具</string>
+    <string name="more_section_data">本机数据</string>
     <string name="more_section_formats">支持格式</string>
     <string name="more_settings_summary">外观 · 测量 · 通用</string>
     <string name="more_help_summary">手势 · 测量 · 批注 · 导出</string>

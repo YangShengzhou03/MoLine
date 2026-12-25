@@ -115,7 +115,7 @@ class ParserService : Service() {
                 val head = ByteArray(22)
                 val n = src.inputStream().use { it.read(head) }
                 if (n >= head.size && BinaryDxf.isBinary(head)) {
-                    val text = BinaryDxf.toAsciiText(src.readBytes())
+                    val text = BinaryDxf.toAsciiText(readAll(src, format))
                     if (text.isNullOrEmpty()) null else DxfParser(text).parse()
                 } else {
                     // 流式读取，避免整份 DXF 进内存；按 $DWGCODEPAGE 解码，兼容 GBK 中文 DXF
@@ -123,12 +123,21 @@ class ParserService : Service() {
                 }
             }
             "DWG" -> DwgParser(cacheDir).parse(src.absolutePath)
-            "PLT" -> HpglParser.parse(src.readBytes())
-            "NC" -> GcodeParser.parse(src.readBytes())
-            "PTS" -> PointsParser.parse(src.readBytes())
+            "PLT" -> HpglParser.parse(readAll(src, format))
+            "NC" -> GcodeParser.parse(readAll(src, format))
+            "PTS" -> PointsParser.parse(readAll(src, format))
             else -> null
         } ?: return null
         return BlockExpander.expand(model)
+    }
+
+    /** 整份读入内存前先卡体积：超限给出明确原因，而不是让 OOM 变成模糊的"解析失败"。 */
+    private fun readAll(src: File, format: String): ByteArray {
+        val size = src.length()
+        require(size <= ParseContracts.MAX_IN_MEMORY_BYTES) {
+            "文件过大（${size / 1024 / 1024} MB），$format 上限 ${ParseContracts.MAX_IN_MEMORY_BYTES / 1024 / 1024} MB"
+        }
+        return src.readBytes()
     }
 
     private fun reply(

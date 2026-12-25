@@ -19,4 +19,8 @@ object ParseContracts {
 
     /** 解析超时：超时按"无法打开"降级（ADR-005）。大型 DWG 解析耗时可达数十秒，放宽到 2 分钟。 */
     const val TIMEOUT_MS = 120_000L
+
+    /** 整份读入内存的格式（PLT / NC / PTS / 二进制 DXF）单文件上限：
+     *  字节与转码文本各占一份，超限直接拒绝并说明原因，避免解析进程被大文件拖垮。 */
+    const val MAX_IN_MEMORY_BYTES = 48L * 1024 * 1024
 }
