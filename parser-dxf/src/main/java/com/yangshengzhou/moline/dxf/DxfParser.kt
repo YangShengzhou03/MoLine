@@ -6,7 +6,10 @@ import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.EntityType
 import com.yangshengzhou.moline.core.FrameSplitter
+import com.yangshengzhou.moline.core.HatchPattern
+import com.yangshengzhou.moline.core.HatchPatternLine
 import com.yangshengzhou.moline.core.LayoutPage
+import com.yangshengzhou.moline.core.TextRun
 import com.yangshengzhou.moline.core.encodeTrueColor
 import java.io.File
 import java.io.Reader
@@ -62,16 +65,20 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
             var blockBaseX = 0f
             var blockBaseY = 0f
             var blockBuilder: GeometryBuilder? = null
+            // R12/AC1006 的模型空间内容写在 BLOCKS 段的 *MODEL_SPACE 块内
+            // （ENTITIES 段为空），需并入主几何而非登记为块定义。
+            var blockIsModelSpace = false
 
             // 部分导出器（LibreDWG）会漏写 ENDBLK，靠下一个 BLOCK 或段尾兜底收尾
             fun finishBlock() {
                 val name = blockName
                 val inner = blockBuilder
-                if (!name.isNullOrEmpty() && inner != null) {
+                if (!name.isNullOrEmpty() && inner != null && !blockIsModelSpace) {
                     blocks[name] = BlockDefinition(name, blockBaseX, blockBaseY, inner.buildBlockModel())
                 }
                 blockName = null
                 blockBuilder = null
+                blockIsModelSpace = false
             }
 
             forEachRecord(reader) { rec ->
@@ -111,11 +118,17 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                             blockName = rec.str(2) ?: ""
                             blockBaseX = rec.float(10) ?: 0f
                             blockBaseY = rec.float(20) ?: 0f
-                            blockBuilder = GeometryBuilder(1 shl 6)
+                            blockIsModelSpace = blockName.equals("*MODEL_SPACE", true) ||
+                                blockName.equals("\$MODEL_SPACE", true)
+                            // 模型空间块直接写入主几何；其余块登记为块定义
+                            blockBuilder = if (blockIsModelSpace) builder else GeometryBuilder(1 shl 6)
                         }
                         "ENDBLK" -> finishBlock()
                         else -> {
-                            val inner = blockBuilder ?: return@forEachRecord
+                            // R12/AC1006 导出器的块链常断裂：模型空间实体被写在
+                            // ENDBLK 之后，此时 blockBuilder 为空。并入主几何，
+                            // 避免整图实体丢失（R2000+ 块链完整，不会走到此分支）。
+                            val inner = blockBuilder ?: builder
                             val ok = buildEntity(inner, rec, layerColors, layerLinetypes)
                             if (!ok) skipped++
                         }
@@ -528,14 +541,16 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                 val attach = (rec.int(71) ?: 1) - 1
                 val st = styleInfos[rec.str(7)?.uppercase()]
                 val p = oPoint(x, y)
+                val runs = parseMtextRuns(raw, h)
                 b.addText(
-                    EntityType.MTEXT, layer, color, stripMtextFormat(raw),
+                    EntityType.MTEXT, layer, color, runs.joinToString("") { it.text },
                     p[0], p[1], h, oRot(rot), attach.mod(3), st?.widthFactor ?: 1f,
                     verticalAlign = when (attach / 3) { 0 -> 3; 1 -> 2; else -> 1 },
                     obliqueSkew = st?.obliqueSkew ?: 0f,
                     fontHint = st?.fontHint ?: 0,
                     fontFile = st?.fontFile ?: "",
                     bigFontFile = st?.bigFontFile ?: "",
+                    runs = runs,
                 )
                 true
             }
@@ -624,6 +639,7 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                     pts[k * 2 + 1] = vs[k][1]
                 }
                 b.addGeometry(EntityType.LWPOLYLINE, layer, color, width, o(pts))
+                addLeaderArrow(b, layer, color, vs) { o(it) }
                 true
             }
             "DIMENSION" -> {
@@ -723,9 +739,10 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
     }
 
     /**
-     * HATCH 降级渲染：只描边界轮廓（填充样式与渐变不支持）。
-     * 解析 polyline 路径（92 带 polyline 标志，后跟 72/73/93 + 顶点）与
-     * line/arc/ellipse/spline 边（每边以 72 类型码起始）。
+     * HATCH 解析：收集全部边界环（polyline 路径与 line/arc/ellipse/spline 边），
+     * 发出单个 HATCH 实体（顶点为全部环的并集，供包围盒/拾取），全部环登记到
+     * [GeometryBuilder.addHatch]，渲染端按 EVEN_ODD 填充——外环减去孔洞，
+     * 替代此前只填第 1 环、孔洞被实填的问题。
      */
     private fun hatchOutlines(
         rec: EntityRecord,
@@ -737,48 +754,61 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
     ): Boolean {
         val groups = rec.groups
         var idx = 0
-        while (idx < groups.size && groups[idx].first != 91) idx++ // 边界环数
+        var solidFill = false
+        while (idx < groups.size && groups[idx].first != 91) { // 头部：70 实心标志
+            if (groups[idx].first == 70 && groups[idx].second.trim().toIntOrNull() == 1) solidFill = true
+            idx++
+        }
         if (idx >= groups.size) return false
         val loops = groups[idx].second.trim().toIntOrNull() ?: return false
         idx++
-        var added = false
-        var loopNo = 0
+        val allLoops = ArrayList<FloatArray>(loops)
         for (loop in 0 until loops) {
-            loopNo++
             // 跳过环间数据（97 引用计数、330 句柄）
             while (idx < groups.size && (groups[idx].first == 97 || groups[idx].first == 330)) idx++
             if (idx >= groups.size || groups[idx].first != 92) break
+            val pathType = groups[idx].second.trim().toIntOrNull() ?: 1
             idx++
-            if (idx < groups.size && groups[idx].first == 72) {
-                // polyline 路径：72 有凸度标志、73 闭合、93 顶点数、随后 10/20[/42] 顶点
-                val hasBulge = groups[idx].second.trim().toIntOrNull() == 1
-                idx++
+            if ((pathType and 2) != 0) {
+                // polyline 路径（92 位 2 置位）：72 凸度、73 闭合、93 顶点数，随后 10/20[/42]
                 var closed = false
-                if (idx < groups.size && groups[idx].first == 73) {
-                    closed = groups[idx].second.trim().toIntOrNull() == 1
-                    idx++
+                while (idx < groups.size) {
+                    when (groups[idx].first) {
+                        72 -> idx++
+                        73 -> {
+                            closed = groups[idx].second.trim().toIntOrNull() == 1
+                            idx++
+                        }
+                        93 -> {
+                            idx++
+                            break
+                        }
+                        else -> break
+                    }
                 }
-                if (idx < groups.size && groups[idx].first == 93) idx++
                 val vs = ArrayList<FloatArray>()
-                while (idx + 1 < groups.size && groups[idx].first == 10) {
+                while (idx < groups.size) {
+                    if (groups[idx].first == 72) { // 逐顶点凸度标志
+                        idx++
+                        continue
+                    }
+                    if (groups[idx].first != 10 || idx + 1 >= groups.size) break
                     val x = groups[idx].second.trim().toFloatOrNull() ?: 0f
                     val y = groups[idx + 1].second.trim().toFloatOrNull() ?: 0f
+                    idx += 2
                     var bulge = 0f
-                    if (hasBulge && idx + 2 < groups.size && groups[idx + 2].first == 42) {
-                        bulge = groups[idx + 2].second.trim().toFloatOrNull() ?: 0f
-                        idx += 3
-                    } else {
+                    if (idx < groups.size && groups[idx].first == 42) {
+                        bulge = groups[idx].second.trim().toFloatOrNull() ?: 0f
+                        idx++
+                    }
+                    // 部分导出器在顶点后追加 11/21 第二点，忽略
+                    if (idx + 1 < groups.size && groups[idx].first == 11 && groups[idx + 1].first == 21) {
                         idx += 2
                     }
                     vs.add(floatArrayOf(x, y, bulge))
                 }
                 val pts = flattenPolyline(vs, closed)
-                if (pts.size >= 4) {
-                    val tp = xform(pts)
-                    b.addGeometry(EntityType.LWPOLYLINE, layer, color, width, tp)
-                    added = true
-                    if (closed && loopNo == 1) fillPolygon(b, layer, color, tp)
-                }
+                if (pts.size >= 4) allLoops.add(xform(pts))
             } else if (idx < groups.size && groups[idx].first == 93) {
                 // 边路径：93 边数，随后每边以 72 类型码开始
                 val edges = groups[idx].second.trim().toIntOrNull() ?: 0
@@ -803,10 +833,7 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                             val y1 = nf(20) ?: break
                             val x2 = nf(11) ?: break
                             val y2 = nf(21) ?: break
-                            val seg = xform(floatArrayOf(x1, y1, x2, y2))
-                            b.addGeometry(EntityType.LINE, layer, color, width, seg)
-                            appendEdge(loopPts, seg)
-                            added = true
+                            appendEdge(loopPts, xform(floatArrayOf(x1, y1, x2, y2)))
                         }
                         2 -> { // 圆弧边：10,20 圆心、40 半径、50/51 起止角（度）
                             val cx = nf(10) ?: break
@@ -814,10 +841,7 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                             val r = nf(40) ?: break
                             val a0 = Math.toRadians((nf(50) ?: break).toDouble())
                             val a1 = Math.toRadians((nf(51) ?: break).toDouble())
-                            val seg = xform(arcPoints(cx, cy, r, a0, a1))
-                            b.addGeometry(EntityType.LWPOLYLINE, layer, color, width, seg)
-                            appendEdge(loopPts, seg)
-                            added = true
+                            appendEdge(loopPts, xform(arcPoints(cx, cy, r, a0, a1)))
                         }
                         3 -> { // 椭圆边：10,20 圆心、11,21 主轴端点、40 轴比、41/42 参数（弧度）
                             val cx = nf(10) ?: break
@@ -827,10 +851,7 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                             val ratio = nf(40) ?: break
                             val t0 = (nf(41) ?: break).toDouble()
                             val t1 = (nf(42) ?: break).toDouble()
-                            val seg = xform(ellipsePoints(cx, cy, mx, my, ratio, t0, t1))
-                            b.addGeometry(EntityType.LWPOLYLINE, layer, color, width, seg)
-                            appendEdge(loopPts, seg)
-                            added = true
+                            appendEdge(loopPts, xform(ellipsePoints(cx, cy, mx, my, ratio, t0, t1)))
                         }
                         4 -> { // 样条边：收集 10/20 控制点为多边形近似，跳过阶数/节点/权重
                             val vs = ArrayList<FloatArray>()
@@ -847,22 +868,115 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
                                     break
                                 }
                             }
-                            if (vs.size >= 2) {
-                                val seg = xform(flattenPolyline(vs, false))
-                                b.addGeometry(EntityType.LWPOLYLINE, layer, color, width, seg)
-                                appendEdge(loopPts, seg)
-                                added = true
-                            }
+                            if (vs.size >= 2) appendEdge(loopPts, xform(flattenPolyline(vs, false)))
                         }
                         else -> break // 未知边类型，放弃剩余边避免错位
                     }
                 }
-                if (loopPts.size >= 6 && loopNo == 1) fillPolygon(b, layer, color, loopPts.toFloatArray())
+                if (loopPts.size >= 6) allLoops.add(loopPts.toFloatArray())
             } else {
                 break // 结构不识别，放弃剩余环，避免错位输出
             }
         }
-        return added
+        if (allLoops.isEmpty()) return false
+        // 图案定义：75 样式、76 类型、52 旋转、41 比例、78 线数，每线 53/43/44/45/46/79/49…
+        val pattern = if (solidFill) null else parseHatchPattern(groups, idx)
+        // 全部环拼接为实体顶点（包围盒覆盖所有区域），环边界由侧表承载
+        var total = 0
+        for (lp in allLoops) total += lp.size
+        val boundsPts = FloatArray(total)
+        var pos = 0
+        for (lp in allLoops) {
+            System.arraycopy(lp, 0, boundsPts, pos, lp.size)
+            pos += lp.size
+        }
+        val entityIndex = b.entityCount
+        b.addGeometry(EntityType.HATCH, layer, color, width, boundsPts)
+        b.addHatch(entityIndex, allLoops, solidFill || pattern == null, pattern)
+        return true
+    }
+
+    /** 解析 HATCH 图案定义（78 之后的图案线族）。 */
+    private fun parseHatchPattern(groups: List<Pair<Int, String>>, start: Int): HatchPattern? {
+        var i = start
+        // 环后残留的引用计数/句柄
+        while (i < groups.size && (groups[i].first == 97 || groups[i].first == 330)) i++
+        while (i < groups.size && (groups[i].first == 75 || groups[i].first == 76)) i++
+        var rotation = 0f
+        var scale = 1f
+        if (i < groups.size && groups[i].first == 52) {
+            rotation = groups[i].second.trim().toFloatOrNull() ?: 0f
+            i++
+        }
+        if (i < groups.size && groups[i].first == 41) {
+            scale = groups[i].second.trim().toFloatOrNull() ?: 1f
+            i++
+        }
+        while (i < groups.size && groups[i].first == 77) i++
+        if (i >= groups.size || groups[i].first != 78) return null
+        val count = groups[i].second.trim().toIntOrNull() ?: 0
+        i++
+        if (count <= 0) return null
+        val lines = ArrayList<HatchPatternLine>(count)
+        for (n in 0 until count) {
+            if (i >= groups.size || groups[i].first != 53) break
+            val angle = groups[i].second.trim().toFloatOrNull() ?: 0f
+            i++
+            var ox = 0f
+            var oy = 0f
+            var dx = 0f
+            var dy = 0f
+            if (i < groups.size && groups[i].first == 43) {
+                ox = groups[i].second.trim().toFloatOrNull() ?: 0f
+                i++
+            }
+            if (i < groups.size && groups[i].first == 44) {
+                oy = groups[i].second.trim().toFloatOrNull() ?: 0f
+                i++
+            }
+            if (i < groups.size && groups[i].first == 45) {
+                dx = groups[i].second.trim().toFloatOrNull() ?: 0f
+                i++
+            }
+            if (i < groups.size && groups[i].first == 46) {
+                dy = groups[i].second.trim().toFloatOrNull() ?: 0f
+                i++
+            }
+            var dashes = FloatArray(0)
+            if (i < groups.size && groups[i].first == 79) {
+                val dc = groups[i].second.trim().toIntOrNull() ?: 0
+                i++
+                if (dc > 0) {
+                    dashes = FloatArray(dc)
+                    for (d in 0 until dc) {
+                        if (i < groups.size && groups[i].first == 49) {
+                            dashes[d] = groups[i].second.trim().toFloatOrNull() ?: 0f
+                            i++
+                        }
+                    }
+                }
+            }
+            lines.add(HatchPatternLine(angle, ox, oy, dx, dy, dashes))
+        }
+        if (lines.isEmpty()) return null
+        // 烘焙图案旋转与比例：角度相加，原点/间距向量旋转并缩放，虚线段长按比例缩放
+        val rotRad = Math.toRadians(rotation.toDouble())
+        val cr = cos(rotRad).toFloat()
+        val sr = sin(rotRad).toFloat()
+        val baked = ArrayList<HatchPatternLine>(lines.size)
+        for (pl in lines) {
+            baked.add(
+                HatchPatternLine(
+                    angle = pl.angle + rotation,
+                    originX = (pl.originX * cr - pl.originY * sr) * scale,
+                    originY = (pl.originX * sr + pl.originY * cr) * scale,
+                    offsetX = (pl.offsetX * cr - pl.offsetY * sr) * scale,
+                    offsetY = (pl.offsetX * sr + pl.offsetY * cr) * scale,
+                    dashes = FloatArray(pl.dashes.size) { kotlin.math.abs(pl.dashes[it] * scale) },
+                ),
+            )
+        }
+        return HatchPattern(baked)
     }
 
     /** 把一段边的点追加到环点列，跳过与环末点重复的连接点。 */
@@ -881,133 +995,42 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
     }
 
     /**
-     * 剔除连续重合顶点（容差 1e-6），保留环的拓扑形状。
+     * LEADER 箭头：首点为箭头尖端，沿首段方向画实心三角。
+     * 尺寸取整条引线长度的 6%（限制在 0.5~5 世界单位），避免随图纸量级失真。
      */
-    private fun dedupeConsecutive(raw: FloatArray): FloatArray {
-        if (raw.size < 4) return raw
-        val out = ArrayList<Float>(raw.size)
-        var i = 0
-        while (i + 1 < raw.size) {
-            val x = raw[i]
-            val y = raw[i + 1]
-            if (out.size >= 2) {
-                val lx = out[out.size - 2]
-                val ly = out[out.size - 1]
-                if (kotlin.math.abs(lx - x) < 1e-6f && kotlin.math.abs(ly - y) < 1e-6f) {
-                    i += 2
-                    continue
-                }
-            }
-            out.add(x)
-            out.add(y)
-            i += 2
-        }
-        return out.toFloatArray()
-    }
-
-    /**
-     * 简单多边形耳切三角化并输出 SOLID 填充实体（闭合环）。
-     * 退化/自交/过大边界安全跳过，仅保留描边。
-     */
-    private fun fillPolygon(b: GeometryBuilder, layer: Int, color: Int, raw: FloatArray) {
-        // 先剔除连续重合点：某些 CAD 导出会在闭合环上重复首点，
-        // 残留的退化尖点会让耳切全部被「顶点在三角形内」判定阻挡而放弃填充。
-        val pts = dedupeConsecutive(raw)
-        var n = pts.size / 2
-        if (n < 3) return
-        // 末点与首点重合视为闭合环；未闭合的边界不填充（仅描边）
-        var closed = false
-        if (n > 1 &&
-            kotlin.math.abs(pts[0] - pts[(n - 1) * 2]) < 1e-6f &&
-            kotlin.math.abs(pts[1] - pts[(n - 1) * 2 + 1]) < 1e-6f
-        ) {
-            closed = true
-            n--
-        }
-        if (!closed || n < 3 || n > 300) return
-        var area = 0f
-        for (i in 0 until n) {
-            val j = (i + 1) % n
-            area += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]
-        }
-        if (kotlin.math.abs(area) < 1e-12f) return
-        val idx = ArrayList<Int>(n)
-        for (i in 0 until n) idx.add(i)
-        if (area < 0) idx.reverse() // 统一为逆时针（正面积）
-        var guard = 0
-        val limit = n * n
-        while (idx.size > 3 && guard < limit) {
-            guard++
-            val m = idx.size
-            var clipped = false
-            for (k in 0 until m) {
-                val ip = idx[(k - 1 + m) % m]
-                val ic = idx[k]
-                val inx = idx[(k + 1) % m]
-                val ax = pts[ic * 2] - pts[ip * 2]
-                val ay = pts[ic * 2 + 1] - pts[ip * 2 + 1]
-                val bx = pts[inx * 2] - pts[ic * 2]
-                val by = pts[inx * 2 + 1] - pts[ic * 2 + 1]
-                if (ax * by - ay * bx <= 0f) continue // 凹顶点或共线
-                var blocked = false
-                for (j in idx) {
-                    if (j == ip || j == ic || j == inx) continue
-                    if (pointInTriangle(
-                            pts[j * 2], pts[j * 2 + 1],
-                            pts[ip * 2], pts[ip * 2 + 1],
-                            pts[ic * 2], pts[ic * 2 + 1],
-                            pts[inx * 2], pts[inx * 2 + 1],
-                        )
-                    ) { blocked = true; break }
-                }
-                if (blocked) continue
-                addSolid(b, layer, color,
-                    pts[ip * 2], pts[ip * 2 + 1],
-                    pts[ic * 2], pts[ic * 2 + 1],
-                    pts[inx * 2], pts[inx * 2 + 1])
-                idx.removeAt(k)
-                clipped = true
-                break
-            }
-            if (!clipped) return // 剩余部分非简单多边形，放弃填充
-        }
-        if (idx.size == 3) {
-            val a = idx[0]; val c = idx[1]; val d = idx[2]
-            addSolid(b, layer, color,
-                pts[a * 2], pts[a * 2 + 1],
-                pts[c * 2], pts[c * 2 + 1],
-                pts[d * 2], pts[d * 2 + 1])
-        }
-    }
-
-    /** 三角形填充实体：顶点顺序 p1,p2,p4,p3,p1（p3=p1 退化为三角形）。 */
-    private fun addSolid(
+    private fun addLeaderArrow(
         b: GeometryBuilder,
         layer: Int,
         color: Int,
-        x1: Float, y1: Float,
-        x2: Float, y2: Float,
-        x3: Float, y3: Float,
+        vs: List<FloatArray>,
+        o: (FloatArray) -> FloatArray,
     ) {
+        if (vs.size < 2) return
+        val x0 = vs[0][0]; val y0 = vs[0][1]
+        val x1 = vs[1][0]; val y1 = vs[1][1]
+        var dx = x1 - x0; var dy = y1 - y0
+        val segLen = sqrt(dx * dx + dy * dy)
+        if (segLen < 1e-6f) return
+        dx /= segLen; dy /= segLen
+        var total = 0f
+        for (k in 1 until vs.size) {
+            val ax = vs[k][0] - vs[k - 1][0]
+            val ay = vs[k][1] - vs[k - 1][1]
+            total += sqrt(ax * ax + ay * ay)
+        }
+        val al = (total * 0.06f).coerceIn(0.5f, 5f)
+        val aw = al * 0.4f
+        val px = -dy; val py = dx
+        val bx = x0 + dx * al; val by = y0 + dy * al
         b.addGeometry(
             EntityType.SOLID, layer, color, 0f,
-            floatArrayOf(x1, y1, x2, y2, x3, y3, x1, y1),
+            o(floatArrayOf(
+                x0, y0,
+                bx + px * aw, by + py * aw,
+                bx - px * aw, by - py * aw,
+                x0, y0,
+            )),
         )
-    }
-
-    /** 点是否在三角形内（含边界），用于耳切判断。 */
-    private fun pointInTriangle(
-        px: Float, py: Float,
-        ax: Float, ay: Float,
-        bx: Float, by: Float,
-        cx: Float, cy: Float,
-    ): Boolean {
-        val d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
-        val d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
-        val d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
-        val hasNeg = d1 < 0f || d2 < 0f || d3 < 0f
-        val hasPos = d1 > 0f || d2 > 0f || d3 > 0f
-        return !(hasNeg && hasPos)
     }
 
     /**
@@ -1160,25 +1183,121 @@ class DxfParser private constructor(private val openReader: () -> Reader) {
         return pts
     }
 
-    private val reMtextPara = Regex("\\\\P")
-    private val reMtextStack = Regex("\\\\S([^;]*);?")
-    private val reMtextInline = Regex("\\\\[fFAaCcHhWwTtQq][^;]*;?")
-    private val reMtextToggle = Regex("\\\\[LlOoKk]")
-    private val reMtextParaFmt = Regex("\\\\p[^;]*;?")
-    private val reMtextUnicode = Regex("\\\\u\\+([0-9a-fA-F]{4});?")
+    /**
+     * 解析 MTEXT 富文本为样式片段：处理 \f 字体（b/i 标志）、\C/\c 颜色、\H 字高、
+     * \P 换行、\S 堆叠、\u 转义、{} 作用域；无法识别的控制码丢弃。
+     */
+    private fun parseMtextRuns(raw: String, baseHeight: Float): List<TextRun> {
+        val runs = ArrayList<TextRun>(4)
+        val sb = StringBuilder()
+        var bold = false
+        var italic = false
+        var color = 0
+        var heightScale = 1f
+        // 作用域栈：保存进入 { 前的样式，} 时恢复
+        val stack = ArrayList<IntArray>()
 
-    /** 剥离 MTEXT 行内格式码（字体/字高/颜色/堆叠/开关），保留纯文本与换行。 */
-    private fun stripMtextFormat(raw: String): String {
-        var s = reMtextPara.replace(raw, "\n")
-        s = reMtextStack.replace(s, "$1") // 堆叠分数 \S1/2; → 1/2
-        s = reMtextInline.replace(s, "")
-        s = reMtextToggle.replace(s, "")
-        s = reMtextParaFmt.replace(s, "")
-        s = reMtextUnicode.replace(s) { m ->
-            m.groupValues[1].toInt(16).toChar().toString()
+        fun flush() {
+            if (sb.isNotEmpty()) {
+                runs.add(TextRun(sb.toString(), bold, italic, color, heightScale))
+                sb.setLength(0)
+            }
         }
-        s = s.replace("\\~", " ").replace("{", "").replace("}", "")
-        return decodePercentCodes(s)
+
+        fun semi(from: Int): Int {
+            val e = raw.indexOf(';', from)
+            return if (e < 0) raw.length else e
+        }
+
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '\\' && i + 1 < raw.length) {
+                when (raw[i + 1]) {
+                    'P' -> { flush(); sb.append('\n'); i += 2 }
+                    'f' -> {
+                        flush()
+                        val end = semi(i + 2)
+                        for (part in raw.substring(i + 2, end).split('|')) {
+                            if (part.length >= 2) {
+                                if (part[0] == 'b') bold = part[1] == '1'
+                                else if (part[0] == 'i') italic = part[1] == '1'
+                            }
+                        }
+                        i = end + 1
+                    }
+                    'H' -> {
+                        flush()
+                        val end = semi(i + 2)
+                        val v = raw.substring(i + 2, end).toFloatOrNull()
+                        if (v != null && v > 0f && baseHeight > 0f) {
+                            heightScale = (v / baseHeight).coerceIn(0.2f, 5f)
+                        }
+                        i = end + 1
+                    }
+                    'C' -> {
+                        flush()
+                        val end = semi(i + 2)
+                        color = raw.substring(i + 2, end).toIntOrNull() ?: 0
+                        i = end + 1
+                    }
+                    'c' -> {
+                        // 真彩色 \c#RRGGBB; 编码为实体色格式
+                        flush()
+                        val end = semi(i + 2)
+                        val rgb = raw.substring(i + 2, end).removePrefix("#").toIntOrNull(16)
+                        color = if (rgb != null) encodeTrueColor(rgb) else 0
+                        i = end + 1
+                    }
+                    'S' -> {
+                        // 堆叠分数 \S1/2; → 文本 1/2
+                        val end = semi(i + 2)
+                        sb.append(raw.substring(i + 2, end))
+                        i = end + 1
+                    }
+                    'u' -> {
+                        // \u+XXXX; 或 \uXXXX
+                        var p = i + 2
+                        if (p < raw.length && raw[p] == '+') p++
+                        val end = if (p + 4 <= raw.length) p + 4 else raw.length
+                        val code = raw.substring(p, end).toIntOrNull(16)
+                        if (code != null) sb.append(code.toChar())
+                        i = if (end < raw.length && raw[end] == ';') end + 1 else end
+                    }
+                    '~' -> { sb.append(' '); i += 2 }
+                    '{' -> { sb.append('{'); i += 2 }
+                    '}' -> { sb.append('}'); i += 2 }
+                    '\\' -> { sb.append('\\'); i += 2 }
+                    else -> i += 2 // L/O/B/A/W/Q/T/p 等格式控制码：不支持，跳过
+                }
+            } else if (c == '{') {
+                flush()
+                stack.add(
+                    intArrayOf(
+                        if (bold) 1 else 0,
+                        if (italic) 1 else 0,
+                        color,
+                        (heightScale * 1000f).toInt(),
+                    ),
+                )
+                i++
+            } else if (c == '}') {
+                flush()
+                if (stack.isNotEmpty()) {
+                    val f = stack.removeAt(stack.size - 1)
+                    bold = f[0] == 1
+                    italic = f[1] == 1
+                    color = f[2]
+                    heightScale = f[3] / 1000f
+                }
+                i++
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        flush()
+        return runs
     }
 
     /** TEXT/MTEXT 专有特殊字符：%%c→Ø %%d→° %%p→± %%%→%。 */

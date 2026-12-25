@@ -2,6 +2,7 @@ package com.yangshengzhou.moline.core
 
 import java.util.HashMap
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -20,6 +21,8 @@ object BlockExpander {
     private const val MAX_CELLS = 4096
     /** 单次 INSERT 展开的最大实体数，超出降级为单插入。 */
     private const val MAX_EXPANDED_ENTITIES = 1_500_000
+    /** 整图展开的最大总实体数，超出后停止展开避免 OOM。 */
+    private const val MAX_TOTAL_ENTITIES = 1_500_000
 
     fun expand(model: DrawingModel): DrawingModel {
         if (model.inserts.isEmpty() && model.layouts.all { it.inserts.isEmpty() }) return model
@@ -93,21 +96,52 @@ object BlockExpander {
         )
     }
 
+    /** 原始类型缓冲：装箱 ArrayList 在百万级实体下会吃掉数百 MB 堆，直接 OOM。 */
+    private class FloatBuf(cap: Int) {
+        var a = FloatArray(if (cap > 0) cap else 16)
+        var n = 0
+        fun add(v: Float) {
+            if (n == a.size) {
+                val bigger = FloatArray(a.size + (a.size shr 1) + 16)
+                System.arraycopy(a, 0, bigger, 0, n)
+                a = bigger
+            }
+            a[n++] = v
+        }
+        fun toArray(): FloatArray = if (n == a.size && n > 0) a else a.copyOf(n)
+    }
+
+    private class IntBuf(cap: Int) {
+        var a = IntArray(if (cap > 0) cap else 16)
+        var n = 0
+        fun add(v: Int) {
+            if (n == a.size) {
+                val bigger = IntArray(a.size + (a.size shr 1) + 16)
+                System.arraycopy(a, 0, bigger, 0, n)
+                a = bigger
+            }
+            a[n++] = v
+        }
+        fun toArray(): IntArray = if (n == a.size && n > 0) a else a.copyOf(n)
+    }
+
     /** 收集器：把展开结果写入紧凑布局，并统计产出/跳过数。 */
     private class Emitter(
-        private val verts: ArrayList<Float>,
-        private val types: ArrayList<Int>,
-        private val offsets: ArrayList<Int>,
-        private val counts: ArrayList<Int>,
-        private val layerIds: ArrayList<Int>,
-        private val colors: ArrayList<Int>,
-        private val widths: ArrayList<Float>,
-        private val lts: ArrayList<Int>,
+        private val verts: FloatBuf,
+        private val types: IntBuf,
+        private val offsets: IntBuf,
+        private val counts: IntBuf,
+        private val layerIds: IntBuf,
+        private val colors: IntBuf,
+        private val widths: FloatBuf,
+        private val lts: IntBuf,
         private val texts: ArrayList<TextEntity>,
+        private val hatches: ArrayList<HatchLoops>,
     ) {
         var skipped = 0
         var emitted = 0
 
+        /** 追加实体并返回其新序号（供 HATCH 侧表登记）。 */
         fun emit(
             type: Int,
             src: FloatArray,
@@ -118,9 +152,9 @@ object BlockExpander {
             linetype: Int,
             m: Mat,
             layerIndex: Int,
-        ) {
+        ): Int {
             types.add(type)
-            offsets.add(verts.size)
+            offsets.add(verts.n)
             counts.add(n)
             layerIds.add(layerIndex)
             colors.add(color)
@@ -136,6 +170,44 @@ object BlockExpander {
                 i += 2
             }
             emitted++
+            return types.n - 1
+        }
+
+        /** 展开 HATCH 填充环：每个环的顶点随 INSERT 变换到世界坐标。 */
+        fun emitHatch(entityIndex: Int, h: HatchLoops, m: Mat) {
+            val out = ArrayList<FloatArray>(h.loops.size)
+            for (lp in h.loops) {
+                val t = FloatArray(lp.size)
+                var i = 0
+                while (i + 1 < lp.size) {
+                    t[i] = m.applyX(lp[i], lp[i + 1])
+                    t[i + 1] = m.applyY(lp[i], lp[i + 1])
+                    i += 2
+                }
+                out.add(t)
+            }
+            hatches.add(HatchLoops(entityIndex, out, h.solidFill, h.pattern?.let { transformPattern(it, m) }))
+        }
+
+        /** 图案随块变换：原点平移，角度/间距向量按线性部分旋转缩放。 */
+        private fun transformPattern(p: HatchPattern, m: Mat): HatchPattern {
+            val lines = ArrayList<HatchPatternLine>(p.lines.size)
+            for (pl in p.lines) {
+                val rad = Math.toRadians(pl.angle.toDouble())
+                val dx = m.a * cos(rad).toFloat() + m.b * sin(rad).toFloat()
+                val dy = m.c * cos(rad).toFloat() + m.d * sin(rad).toFloat()
+                lines.add(
+                    HatchPatternLine(
+                        angle = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat(),
+                        originX = m.applyX(pl.originX, pl.originY),
+                        originY = m.applyY(pl.originX, pl.originY),
+                        offsetX = m.a * pl.offsetX + m.b * pl.offsetY,
+                        offsetY = m.c * pl.offsetX + m.d * pl.offsetY,
+                        dashes = pl.dashes,
+                    ),
+                )
+            }
+            return HatchPattern(lines)
         }
 
         fun emitText(t: TextEntity, m: Mat, rotDeg: Float, scale: Float, layerIndex: Int, insertColor: Int) {
@@ -209,6 +281,8 @@ object BlockExpander {
         for (t in bg.textEntities) {
             textMap.getOrPut(t.entityIndex) { ArrayList(2) }.add(t)
         }
+        val hatchMap = HashMap<Int, HatchLoops>()
+        for (h in bg.hatchLoops) hatchMap[h.entityIndex] = h
 
         var rows = insert.rows.coerceIn(1, MAX_CELLS)
         var cols = insert.cols.coerceIn(1, MAX_CELLS)
@@ -222,6 +296,11 @@ object BlockExpander {
 
         for (r in 0 until rows) {
             for (col in 0 until cols) {
+                if (emitter.emitted >= MAX_TOTAL_ENTITIES) {
+                    emitter.skipped += (rows - r) * cols * bg.entityCount
+                    stack.remove(block.name)
+                    return
+                }
                 val cellMat = m.times(Mat(1f, 0f, 0f, 1f, col * insert.colSpacing, r * insert.rowSpacing))
                 for (e in 0 until bg.entityCount) {
                     if (bg.entityTypes[e] == EntityType.INSERT.code) {
@@ -242,10 +321,11 @@ object BlockExpander {
                     val off = bg.entityOffsets[e]
                     val n = bg.entityCounts[e]
                     val color = bg.colorIndices[e].takeIf { isConcreteColor(it) } ?: insertColor
-                    emitter.emit(
+                    val newIndex = emitter.emit(
                         bg.entityTypes[e], bg.vertices, off, n, bg.lineWidths[e],
                         color, bg.linetypeOf(e), cellMat, layerIndex,
                     )
+                    hatchMap[e]?.let { emitter.emitHatch(newIndex, it, cellMat) }
                     textMap[e]?.let { list ->
                         for (t in list) emitter.emitText(t, cellMat, rotDeg, scale, layerIndex, insertColor)
                     }
@@ -268,15 +348,16 @@ object BlockExpander {
         blocks: Map<String, BlockDefinition>,
         skippedStart: Int,
     ): ExpandResult {
-        val verts = ArrayList<Float>(g.vertices.size)
-        val types = ArrayList<Int>(g.entityTypes.size)
-        val offsets = ArrayList<Int>(g.entityOffsets.size)
-        val counts = ArrayList<Int>(g.entityCounts.size)
-        val layerIds = ArrayList<Int>(g.layerIds.size)
-        val colors = ArrayList<Int>(g.colorIndices.size)
-        val widths = ArrayList<Float>(g.lineWidths.size)
-        val lts = ArrayList<Int>(if (g.linetypeIds.size == g.entityCount) g.entityCount else 0)
+        val verts = FloatBuf(g.vertices.size)
+        val types = IntBuf(g.entityTypes.size)
+        val offsets = IntBuf(g.entityOffsets.size)
+        val counts = IntBuf(g.entityCounts.size)
+        val layerIds = IntBuf(g.layerIds.size)
+        val colors = IntBuf(g.colorIndices.size)
+        val widths = FloatBuf(g.lineWidths.size)
+        val lts = IntBuf(if (g.linetypeIds.size == g.entityCount) g.entityCount else 0)
         val texts = ArrayList<TextEntity>(g.textEntities.size)
+        val hatches = ArrayList<HatchLoops>()
         var skipped = skippedStart
 
         // 预建索引：INSERT 与文字按实体号 O(1) 命中，避免双重线性扫描。
@@ -286,18 +367,25 @@ object BlockExpander {
         for (t in g.textEntities) {
             textMap.getOrPut(t.entityIndex) { ArrayList(2) }.add(t)
         }
+        val hatchMap = HashMap<Int, HatchLoops>()
+        for (h in g.hatchLoops) hatchMap[h.entityIndex] = h
 
-        val emitter = Emitter(verts, types, offsets, counts, layerIds, colors, widths, lts, texts)
+        val emitter = Emitter(verts, types, offsets, counts, layerIds, colors, widths, lts, texts, hatches)
         val stack = HashSet<String>()
         for (e in 0 until g.entityCount) {
+            if (emitter.emitted >= MAX_TOTAL_ENTITIES) {
+                skipped += g.entityCount - e
+                break
+            }
             val insert = insertMap[e]
             if (insert == null) {
-                emitter.emit(
+                val newIndex = emitter.emit(
                     g.entityTypes[e], g.vertices, g.entityOffsets[e], g.entityCounts[e],
                     g.lineWidths[e], g.colorIndices[e],
                     if (g.linetypeIds.size == g.entityCount) g.linetypeIds[e] else 0,
                     UNIT, g.layerIds[e],
                 )
+                hatchMap[e]?.let { emitter.emitHatch(newIndex, it, UNIT) }
                 textMap[e]?.let { texts.addAll(it) }
                 continue
             }
@@ -318,15 +406,16 @@ object BlockExpander {
 
         return ExpandResult(
             GeometryModel(
-                vertices = verts.toFloatArray(),
-                entityTypes = types.toIntArray(),
-                entityOffsets = offsets.toIntArray(),
-                entityCounts = counts.toIntArray(),
-                layerIds = layerIds.toIntArray(),
-                colorIndices = colors.toIntArray(),
-                lineWidths = widths.toFloatArray(),
+                vertices = verts.toArray(),
+                entityTypes = types.toArray(),
+                entityOffsets = offsets.toArray(),
+                entityCounts = counts.toArray(),
+                layerIds = layerIds.toArray(),
+                colorIndices = colors.toArray(),
+                lineWidths = widths.toArray(),
                 textEntities = texts,
-                linetypeIds = lts.toIntArray(),
+                linetypeIds = lts.toArray(),
+                hatchLoops = hatches,
             ),
             skipped,
         )

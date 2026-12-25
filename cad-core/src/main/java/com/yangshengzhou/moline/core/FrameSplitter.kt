@@ -455,6 +455,11 @@ object FrameSplitter {
             val ni = if (ins.entityIndex in 0 until g.entityCount) indexMap[ins.entityIndex] else -1
             if (ni >= 0) pageInserts.add(ins.copy(entityIndex = ni))
         }
+        val pageHatches = ArrayList<HatchLoops>()
+        for (h in g.hatchLoops) {
+            val ni = if (h.entityIndex in 0 until g.entityCount) indexMap[h.entityIndex] else -1
+            if (ni >= 0) pageHatches.add(h.copy(entityIndex = ni))
+        }
 
         val geometry = GeometryModel(
             vertices = verts.toFloatArray(),
@@ -466,6 +471,7 @@ object FrameSplitter {
             lineWidths = widths.toFloatArray(),
             textEntities = pageTexts,
             linetypeIds = lts.toIntArray(),
+            hatchLoops = pageHatches,
         )
         return LayoutPage(name, geometry, pageInserts, BoundingBox(f.x1, f.y1, f.x2, f.y2))
     }

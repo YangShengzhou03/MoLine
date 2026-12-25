@@ -47,10 +47,11 @@ Java_com_yangshengzhou_moline_dwg_jni_DwgBridge_nativeConvert(
   g_dwg.opts = 0;
   int err = dwg_read_file(dwgPath, &g_dwg);
   env->ReleaseStringUTFChars(jDwgPath, dwgPath);
-  // 仅文件级致命错误才放弃：INVALIDDWG/IOERROR/OUTOFMEM/INTERNALERROR。
-  // CLASSESNOTFOUND、SECTIONNOTFOUND 等多为缺少可选段或未识别自定义对象
-  // （天正/浩辰等），几何通常已完整解码，仍应尝试导出。
-  const int fatal = DWG_ERR_INVALIDDWG | DWG_ERR_IOERROR | DWG_ERR_OUTOFMEM
+  // 仅 IO/内存/内部错误才无条件放弃。INVALIDDWG 多为版本/校验不匹配
+  // （如 AC1009 的 R11 兼容头），几何通常已完整解码，是否放弃取决于下面
+  // 是否真的一个对象都没解出；CLASSESNOTFOUND、SECTIONNOTFOUND 等多为缺少
+  // 可选段或未识别自定义对象（天正/浩辰等），同样仍应尝试导出。
+  const int fatal = DWG_ERR_IOERROR | DWG_ERR_OUTOFMEM
                   | DWG_ERR_INTERNALERROR;
   if (err & fatal) {
     LOGE("dwg_read_file failed: 0x%x", err);

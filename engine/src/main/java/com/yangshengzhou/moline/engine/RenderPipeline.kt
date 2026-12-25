@@ -7,20 +7,27 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathEffect
 import android.graphics.Typeface
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.EntityType
 import com.yangshengzhou.moline.core.GeometryModel
+import com.yangshengzhou.moline.core.HatchLoops
+import com.yangshengzhou.moline.core.HatchPattern
 import com.yangshengzhou.moline.core.HitTester
 import com.yangshengzhou.moline.core.isTrueColor
 import com.yangshengzhou.moline.core.trueColorRgb
 import com.yangshengzhou.moline.core.RTree
 import com.yangshengzhou.moline.core.ShxFonts
 import com.yangshengzhou.moline.core.TextEntity
+import com.yangshengzhou.moline.core.TextRun
 
 /**
  * 渲染管线：视口裁剪（R-tree）→ LOD → Canvas 绘制。
@@ -47,6 +54,8 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val rtree: RTree,
         val ltEffects: Array<PathEffect?>,
         val ltPeriods: FloatArray,
+        /** HATCH 实体号 → 填充环表项（外环 + 孔洞 + 图案），渲染按 EVEN_ODD 填充。 */
+        val hatchByEntity: Map<Int, HatchLoops>,
     )
 
     @Volatile private var snapshot: Snapshot? = null
@@ -120,6 +129,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         style = Paint.Style.FILL
     }
     private val entityPath = Path()
+    private val hatchPath = Path()
     private val annotationPath = Path()
     private val shxPath = Path()
     private val scratch = FloatArray(2)
@@ -168,8 +178,10 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val effects = arrayOfNulls<PathEffect?>(model.linetypes.size)
         val periods = FloatArray(model.linetypes.size)
         buildLinetypeEffects(model, effects, periods)
+        val hatchByEntity = HashMap<Int, HatchLoops>()
+        for (h in model.geometry.hatchLoops) hatchByEntity[h.entityIndex] = h
         // 先构建完所有派生资源，最后一次赋值发布；读取方只会看到完整快照。
-        snapshot = Snapshot(model, rtree, effects, periods)
+        snapshot = Snapshot(model, rtree, effects, periods, hatchByEntity)
         return this
     }
 
@@ -286,11 +298,11 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             if (!isBaseEntity(type)) continue
             val layer = m.layers.getOrNull(layerIndex)
             if (layer != null && layer.isFrozen) continue
-            // LOD：屏幕上不足层级阈值的实体直接跳过，减少绘制调用（lod 越大阈值越大）
-            if (lodLevel > 0) {
+            // 仅在显式快速模式（超大图纸/内存吃紧）下抽稀过小实体；
+            // 常规查看不再因缩放丢弃任何实体，保证细节完整。
+            if (fastMode) {
                 val b = g.boundsOf(entityIndex)
-                val minPx = if (lodLevel >= 2) FAST_MIN_SCREEN_SIZE * 4f else FAST_MIN_SCREEN_SIZE * 2f
-                if (maxOf(b.width, b.height) * scale < minPx) continue
+                if (maxOf(b.width, b.height) * scale < FAST_MIN_SCREEN_SIZE * 2f) continue
             }
             drawEntity(canvas, m, entityIndex, scale)
         }
@@ -329,7 +341,7 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
     private fun isBaseEntity(type: EntityType): Boolean = when (type) {
         EntityType.LINE, EntityType.LWPOLYLINE, EntityType.POLYLINE,
         EntityType.CIRCLE, EntityType.ARC, EntityType.ELLIPSE, EntityType.SOLID,
-        EntityType.SPLINE,
+        EntityType.SPLINE, EntityType.HATCH,
         -> true
         else -> false
     }
@@ -399,6 +411,10 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
         val g = m.geometry
         val type = g.typeOf(entityIndex)
         if (type == EntityType.TEXT || type == EntityType.MTEXT) return
+        if (type == EntityType.HATCH) {
+            drawHatch(canvas, m, entityIndex, scale)
+            return
+        }
 
         // 按 ACI 索引色渲染（BYLAYER/BYBLOCK 已在解析与块展开阶段解析为实际索引）；
         // ACI 7（白）在白底画黑、黑底画白，与主流 CAD 显示规则一致
@@ -415,6 +431,100 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             canvas.drawPath(entityPath, fillPaint)
         }
         canvas.drawPath(entityPath, linePaint)
+        linePaint.pathEffect = null
+    }
+
+    /**
+     * HATCH 填充：全部环按 EVEN_ODD 规则填充（外环减去孔洞，嵌套岛自动回填），
+     * 再描全部边界。替代此前只填第 1 环、孔洞被实填的降级实现。
+     */
+    private fun drawHatch(canvas: Canvas, m: DrawingModel, entityIndex: Int, scale: Float) {
+        val g = m.geometry
+        val hatch = snapshot?.hatchByEntity?.get(entityIndex) ?: return
+        val loops = hatch.loops
+        if (loops.isEmpty()) return
+        hatchPath.reset()
+        hatchPath.fillType = Path.FillType.EVEN_ODD
+        var hasLoop = false
+        for (lp in loops) {
+            if (lp.size < 6) continue
+            hatchPath.moveTo(lp[0], lp[1])
+            var i = 2
+            while (i + 1 < lp.size) {
+                hatchPath.lineTo(lp[i], lp[i + 1])
+                i += 2
+            }
+            hatchPath.close()
+            hasLoop = true
+        }
+        if (!hasLoop) return
+        val color = entityColor(m, entityIndex)
+        val pattern = hatch.pattern
+        if (hatch.solidFill || pattern == null) {
+            fillPaint.color = color
+            canvas.drawPath(hatchPath, fillPaint)
+        } else {
+            drawHatchPattern(canvas, m, entityIndex, hatchPath, pattern, scale)
+        }
+        linePaint.color = color
+        linePaint.strokeWidth = worldStrokeWidth(g.lineWidths[entityIndex], scale)
+        linePaint.pathEffect = null
+        canvas.drawPath(hatchPath, linePaint)
+    }
+
+    /** 图案填充：按图案线族生成平行线，裁剪到 HATCH 边界（含孔洞）。 */
+    private fun drawHatchPattern(
+        canvas: Canvas,
+        m: DrawingModel,
+        entityIndex: Int,
+        clip: Path,
+        pattern: HatchPattern,
+        scale: Float,
+    ) {
+        val b = m.geometry.boundsOf(entityIndex)
+        if (b.isEmpty) return
+        val diag = sqrt(b.width * b.width + b.height * b.height) * 2f + 1f
+        linePaint.color = entityColor(m, entityIndex)
+        linePaint.strokeWidth = worldStrokeWidth(m.geometry.lineWidths[entityIndex], scale)
+        val corners = floatArrayOf(b.minX, b.minY, b.maxX, b.minY, b.minX, b.maxY, b.maxX, b.maxY)
+        canvas.save()
+        canvas.clipPath(clip)
+        var totalLines = 0
+        for (pl in pattern.lines) {
+            if (totalLines > 50000) break
+            val spacing = sqrt(pl.offsetX * pl.offsetX + pl.offsetY * pl.offsetY)
+            if (spacing < 1e-6f) continue
+            val rad = Math.toRadians(pl.angle.toDouble())
+            val dx = cos(rad).toFloat()
+            val dy = sin(rad).toFloat()
+            val ux = pl.offsetX / spacing
+            val uy = pl.offsetY / spacing
+            var kMin = Float.MAX_VALUE
+            var kMax = -Float.MAX_VALUE
+            var ci = 0
+            while (ci < corners.size) {
+                val proj = ((corners[ci] - pl.originX) * ux + (corners[ci + 1] - pl.originY) * uy) / spacing
+                if (proj < kMin) kMin = proj
+                if (proj > kMax) kMax = proj
+                ci += 2
+            }
+            val k0 = floor(kMin).toInt() - 1
+            val k1 = ceil(kMax).toInt() + 1
+            if (k1 - k0 > 20000) continue
+            linePaint.pathEffect = if (pl.dashes.isEmpty()) {
+                null
+            } else {
+                val intervals = FloatArray(pl.dashes.size) { pl.dashes[it].coerceAtLeast(0.001f) }
+                DashPathEffect(intervals, 0f)
+            }
+            for (k in k0..k1) {
+                val cx = pl.originX + k * pl.offsetX
+                val cy = pl.originY + k * pl.offsetY
+                canvas.drawLine(cx - dx * diag, cy - dy * diag, cx + dx * diag, cy + dy * diag, linePaint)
+            }
+            totalLines += k1 - k0 + 1
+        }
+        canvas.restore()
         linePaint.pathEffect = null
     }
 
@@ -502,6 +612,12 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             // 已导入 SHX：用形文件笔画本体绘制（与 AutoCAD 单线字一致），未导入走 TrueType 替换
             if (drawShxText(canvas, m, text, sx, sy, size, dy, lineHeight, scale, widthFactor, rotDeg)) continue
 
+            // MTEXT 富文本：存在粗体/斜体/颜色/字高差异时按片段逐段绘制
+            if (text.runs.any { it.bold || it.italic || it.colorIndex != 0 || it.heightScale != 1f }) {
+                drawRichText(canvas, m, text, sx, sy, size, dy, lineHeight, rotDeg)
+                continue
+            }
+
             textPaint.color = textColor(m, text)
             textPaint.textSize = size
             // 字体替换优先（用户设置）；未命中回退到打包兜底字体
@@ -530,6 +646,83 @@ class RenderPipeline(private val viewMatrix: ViewMatrix) {
             }
             canvas.restore()
         }
+    }
+
+    /**
+     * MTEXT 富文本绘制：按片段依次测量并绘制，保留粗体/斜体/颜色/相对字高。
+     * 多行按 \n 拆分，对齐按整行总宽计算。
+     */
+    private fun drawRichText(
+        canvas: Canvas,
+        m: DrawingModel,
+        text: TextEntity,
+        sx: Float,
+        sy: Float,
+        size: Float,
+        dy: Float,
+        lineHeight: Float,
+        rotDeg: Float,
+    ) {
+        val lines = ArrayList<MutableList<TextRun>>()
+        var cur = ArrayList<TextRun>()
+        for (r in text.runs) {
+            val parts = r.text.split('\n')
+            for ((idx, part) in parts.withIndex()) {
+                if (idx > 0) {
+                    lines.add(cur)
+                    cur = ArrayList()
+                }
+                if (part.isNotEmpty()) cur.add(r.copy(text = part))
+            }
+        }
+        lines.add(cur)
+        val base = resolveTypeface(text) ?: fallbackTypeface
+        val alignOffset = when (text.align) {
+            1 -> 0.5f
+            2 -> 1f
+            else -> 0f
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textScaleX = 1f
+        textPaint.textSkewX = if (text.obliqueSkew.isFinite()) text.obliqueSkew else 0f
+        canvas.save()
+        canvas.rotate(rotDeg, sx, sy)
+        for ((li, line) in lines.withIndex()) {
+            if (line.isEmpty()) continue
+            val ly = sy + dy + li * lineHeight
+            val widths = FloatArray(line.size)
+            var totalW = 0f
+            for ((ri, r) in line.withIndex()) {
+                textPaint.typeface = styledTypeface(base, r.bold, r.italic)
+                textPaint.textSize = size * (if (r.heightScale > 0f) r.heightScale else 1f)
+                widths[ri] = textPaint.measureText(r.text)
+                totalW += widths[ri]
+            }
+            var x = sx - totalW * alignOffset
+            for ((ri, r) in line.withIndex()) {
+                textPaint.color = when {
+                    r.colorIndex == 0 -> textColor(m, text)
+                    isTrueColor(r.colorIndex) -> 0xFF000000.toInt() or trueColorRgb(r.colorIndex)
+                    else -> displayColor(r.colorIndex)
+                }
+                textPaint.typeface = styledTypeface(base, r.bold, r.italic)
+                canvas.drawText(r.text, x, ly, textPaint)
+                x += widths[ri]
+            }
+        }
+        canvas.restore()
+    }
+
+    /** 在基础字族上叠加粗体/斜体样式；基础为空时返回 null 走系统兜底。 */
+    private fun styledTypeface(base: Typeface?, bold: Boolean, italic: Boolean): Typeface? {
+        if (base == null) return null
+        val style = when {
+            bold && italic -> Typeface.BOLD_ITALIC
+            bold -> Typeface.BOLD
+            italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
+        return Typeface.create(base, style)
     }
 
     /**

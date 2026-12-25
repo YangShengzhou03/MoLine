@@ -30,4 +30,15 @@ data class TextEntity(
     val fontFile: String = "",
     /** STYLE 表大字体文件名（如 gbcbig.shx），配合主字体绘制汉字；无则空。 */
     val bigFontFile: String = "",
+    /** MTEXT 富文本样式片段（按顺序拼接即完整内容）；空表示普通文字。 */
+    val runs: List<TextRun> = emptyList(),
+)
+
+/** MTEXT 富文本片段：粗体/斜体/ACI 颜色/相对字高。colorIndex=0 表示继承实体色。 */
+data class TextRun(
+    val text: String,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val colorIndex: Int = 0,
+    val heightScale: Float = 1f,
 )

@@ -78,6 +78,7 @@ class ParserService : Service() {
                 reply(msg, false, null, "parse failed", "", 0L)
                 return
             }
+            Log.i(TAG, "parsed ${model.entityCount} entities, ${model.blocks.size} blocks, ${model.inserts.size} inserts")
             val elapsedMs = (System.nanoTime() - start) / 1_000_000L
             // 新解析落在 lcg 缓存路径上，回传 keep，否则主进程读后误删会导致缓存永不命中
             val cached = cache != null

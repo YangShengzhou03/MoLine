@@ -28,6 +28,7 @@ class DwgParser(private val tempDir: File) {
             // 非致命错误位（缺段/未识别自定义对象）下 DXF 通常已写出可解析内容，
             // 只要输出非空就继续建模，避免整图被丢弃。
             if (err != 0) Log.w(TAG, "native convert with warnings: $err")
+            Log.i(TAG, "dxf ${out.length()} bytes")
             // LibreDWG 按 DWG 的 $DWGCODEPAGE 原样输出字符串（如 ANSI_936=GBK），
             // 不能按 UTF-8 解码，否则中文变乱码。流式读取，避免整份 DXF 进内存。
             return DxfParser(out, DxfParser.detectCharset(out)).parse()

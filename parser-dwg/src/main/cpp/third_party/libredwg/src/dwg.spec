@@ -639,6 +639,14 @@ DWG_ENTITY (BLOCK)
     }
   }
 #endif
+#ifdef IS_DXF
+  // LeafCAD (ADR-042): pre-R13 DXF 的 BLOCK 记录仍需组码 2（块名）。
+  // 原实现只在 SINCE(R_13b1) 写名，R12/AC1006 导出的 91 个块全部无名，
+  // 解析端无法按名注册块定义、也无法识别 *MODEL_SPACE，整图实体归零。
+  PRE (R_13b1) {
+    BLOCK_NAME (name, 2);
+  }
+#endif
   SINCE (R_13b1) {
     BLOCK_NAME (name, 2) // special pre-R13 naming rules
     COMMON_ENTITY_HANDLE_DATA;

@@ -5668,13 +5668,11 @@ dwg_dim_blockname (Dwg_Data *restrict dwg, const Dwg_Object *restrict obj)
   if (dwg_dynapi_entity_value (obj->tio.entity->tio.DIMENSION_LINEAR,
                                obj->name, "block", &block, NULL))
     {
-      char *name = block ? dwg_handle_name (dwg, "BLOCK", block) : NULL;
-      if (name)
-        return name;
-      // LeafCAD fallback (ADR-042): anonymous dimension blocks (*D…) may be
-      // missing from the BLOCK_CONTROL entries list, which makes
-      // dwg_handle_name return NULL and the DXF output lose group code 2.
-      // Resolve the referenced BLOCK_HEADER object directly instead.
+      // LeafCAD (ADR-042): 优先取 BLOCK_HEADER 的名字。DXF 的 BLOCK 记录名
+      // 来自头对象（dxf_block_write 会临时把 BLOCK 实体名替换为头名），而
+      // dwg_handle_name 走 BLOCK_CONTROL 表；第三方图纸中匿名块（*D/*D1…）
+      // 的控制表名与头名常常不一致，直接用控制表名会让 DIMENSION 组码 2
+      // 引用落空，标注几何全部丢失。头名与写出的 BLOCK 记录天然一致。
       if (block)
         {
           Dwg_Object *bobj
@@ -5687,6 +5685,10 @@ dwg_dim_blockname (Dwg_Data *restrict dwg, const Dwg_Object *restrict obj)
                 return strdup (bname);
             }
         }
+      // 头对象缺失时退回控制表名，避免组码 2 完全丢失。
+      char *name = block ? dwg_handle_name (dwg, "BLOCK", block) : NULL;
+      if (name)
+        return name;
       return NULL;
     }
   return NULL;

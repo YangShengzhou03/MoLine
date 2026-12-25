@@ -21,6 +21,8 @@ class GeometryModel(
     val linetypeIds: IntArray = IntArray(0),
     /** 块内嵌套 INSERT 记录（仅块模型携带；主模型/布局由外层单独承载）。 */
     val inserts: List<InsertRecord> = emptyList(),
+    /** HATCH 填充环表：实体号 → 全部边界环（扁平 x,y，闭合）；外环为实体顶点。 */
+    val hatchLoops: List<HatchLoops> = emptyList(),
 ) {
     val entityCount: Int get() = entityTypes.size
 
@@ -80,6 +82,28 @@ class GeometryModel(
         else BoundingBox(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
     }
 }
+
+/** HATCH 填充环表项：entityIndex 指向 HATCH 实体，loops 为全部边界环（外环在首位）。 */
+data class HatchLoops(
+    val entityIndex: Int,
+    val loops: List<FloatArray>,
+    /** 实心填充（70=1）；false 时按 [pattern] 绘制图案线。 */
+    val solidFill: Boolean = true,
+    val pattern: HatchPattern? = null,
+)
+
+/** HATCH 图案定义：若干图案线族（旋转与比例已在解析时烘焙进各线）。 */
+data class HatchPattern(val lines: List<HatchPatternLine>)
+
+/** 单条图案线族：角度（度）、原点、线间距向量、虚线段长（on/off 交替）。 */
+data class HatchPatternLine(
+    val angle: Float,
+    val originX: Float,
+    val originY: Float,
+    val offsetX: Float,
+    val offsetY: Float,
+    val dashes: FloatArray,
+)
 
 data class BoundingBox(val minX: Float, val minY: Float, val maxX: Float, val maxY: Float) {
     val width: Float get() = maxX - minX

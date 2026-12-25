@@ -474,9 +474,11 @@ class DxfParserTest {
             appendLine("0"); appendLine("EOF")
         }
         val model = DxfParser(dxf).parse()
-        assertEquals(1, model.entityCount)
+        // 引线折线 + 尖端箭头
+        assertEquals(2, model.entityCount)
         assertEquals(EntityType.LWPOLYLINE.code, model.geometry.entityTypes[0])
         assertEquals(3, model.geometry.entityCounts[0])
+        assertEquals(EntityType.SOLID.code, model.geometry.entityTypes[1])
         assertEquals(10f, model.bounds.maxX, 1e-4f)
     }
 
@@ -604,14 +606,13 @@ class DxfParserTest {
             appendLine("0"); appendLine("EOF")
         }
         val model = DxfParser(dxf).parse()
-        // 描边折线 + 1 个填充三角形（3 顶点闭合环）
-        assertEquals(2, model.entityCount)
-        assertEquals(EntityType.LWPOLYLINE.code, model.geometry.entityTypes[0])
-        assertEquals(EntityType.SOLID.code, model.geometry.entityTypes[1])
+        // 单个 HATCH 实体承载边界环
+        assertEquals(1, model.entityCount)
+        assertEquals(EntityType.HATCH.code, model.geometry.entityTypes[0])
+        val hatch = model.geometry.hatchLoops.single()
+        assertEquals(1, hatch.loops.size)
         // 3 顶点 + 闭合回补 = 4 点
-        assertEquals(4, model.geometry.entityCounts[0])
-        // 填充实体：p1,p2,p4,p3 四点
-        assertEquals(4, model.geometry.entityCounts[1])
+        assertEquals(4, hatch.loops[0].size / 2)
     }
 
     @Test
@@ -643,10 +644,12 @@ class DxfParserTest {
             appendLine("0"); appendLine("EOF")
         }
         val model = DxfParser(dxf).parse()
-        // 3 条直线边 + 1 个填充三角形
-        assertEquals(4, model.entityCount)
-        assertEquals(3, model.geometry.entityTypes.count { it == EntityType.LINE.code })
-        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.SOLID.code })
+        // 3 条直线边拼成 1 个 HATCH 填充环
+        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.HATCH.code })
+        val loops = model.geometry.hatchLoops.single().loops
+        assertEquals(1, loops.size)
+        // 3 条边去重连接点后 4 点（末点回到起点）
+        assertEquals(4, loops[0].size / 2)
     }
 
     @Test
@@ -658,7 +661,7 @@ class DxfParserTest {
             appendLine("0"); appendLine("HATCH")
             appendLine("8"); appendLine("0")
             appendLine("91"); appendLine("1")
-            appendLine("92"); appendLine("16")
+            appendLine("92"); appendLine("2")
             appendLine("72"); appendLine("1")
             appendLine("73"); appendLine("1")
             appendLine("93"); appendLine("4")
@@ -674,7 +677,9 @@ class DxfParserTest {
             appendLine("0"); appendLine("EOF")
         }
         val model = DxfParser(dxf).parse()
-        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.SOLID.code })
+        // 重复首点去重后仍登记为 HATCH 填充环
+        assertEquals(1, model.geometry.entityTypes.count { it == EntityType.HATCH.code })
+        assertEquals(1, model.geometry.hatchLoops.single().loops.size)
     }
 
     @Test

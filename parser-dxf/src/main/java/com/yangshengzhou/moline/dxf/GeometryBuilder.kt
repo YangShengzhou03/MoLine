@@ -6,7 +6,10 @@ import com.yangshengzhou.moline.core.BoundingBox
 import com.yangshengzhou.moline.core.DrawingModel
 import com.yangshengzhou.moline.core.EntityType
 import com.yangshengzhou.moline.core.GeometryModel
+import com.yangshengzhou.moline.core.HatchLoops
+import com.yangshengzhou.moline.core.HatchPattern
 import com.yangshengzhou.moline.core.InsertRecord
+import com.yangshengzhou.moline.core.TextRun
 import com.yangshengzhou.moline.core.Layer
 import com.yangshengzhou.moline.core.ParseStats
 import com.yangshengzhou.moline.core.TextEntity
@@ -28,6 +31,7 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
     private val widthList = ArrayList<Float>(capacityHint)
     private val ltList = ArrayList<Int>(capacityHint)
     private val textList = ArrayList<TextEntity>(capacityHint)
+    private val hatchList = ArrayList<HatchLoops>()
     private val layerNames = ArrayList<String>()
     private val layerColors = ArrayList<Int>()
     private val layerFrozen = ArrayList<Boolean>()
@@ -93,6 +97,7 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         fontHint: Int = 0,
         fontFile: String = "",
         bigFontFile: String = "",
+        runs: List<TextRun> = emptyList(),
     ) {
         // 文字实体在几何模型中占位（offset 指向当前顶点末尾，count=0）
         val entityIndex = typeList.size
@@ -116,9 +121,20 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
                 verticalAlign,
                 if (fitWidth.isFinite() && fitWidth > 0f) fitWidth else 0f,
                 if (obliqueSkew.isFinite()) obliqueSkew else 0f,
-                fontHint, fontFile, bigFontFile,
+                fontHint, fontFile, bigFontFile, runs,
             ),
         )
+    }
+
+    /** 登记 HATCH 填充环：entityIndex 为已追加的 HATCH 实体号，loops 含外环与全部孔洞。 */
+    fun addHatch(
+        entityIndex: Int,
+        loops: List<FloatArray>,
+        solidFill: Boolean,
+        pattern: HatchPattern?,
+    ) {
+        if (loops.isEmpty()) return
+        hatchList.add(HatchLoops(entityIndex, loops, solidFill, pattern))
     }
 
     /** 把 [from] 起追加的全部实体设为同一线型（HATCH 轮廓等单实体展开多条几何时使用）。 */
@@ -202,5 +218,6 @@ class GeometryBuilder(capacityHint: Int = 1 shl 12) {
         textEntities = textList,
         linetypeIds = ltList.toIntArray(),
         inserts = inserts,
+        hatchLoops = hatchList,
     )
 }
