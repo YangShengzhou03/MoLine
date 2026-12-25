@@ -55,9 +55,21 @@
     <string name="action_search">搜索</string>
     <string name="action_clear">清除</string>
 
-    <string name="more_license_text">墨线以 GNU AGPL v3 开源发布。\nCopyright © 2026 Yangshengzhou，依法保留全部权利。</string>
+    <string name="more_license_text">墨线以 GNU GPL v3 开源发布。\nCopyright © 2026 Yangshengzhou，依法保留全部权利。</string>
     <string name="more_about_text">墨线是一款免费、离线、无广告的专业 CAD 图纸查看器：支持 DWG / DXF 的浏览、测量与属性查看。以墨为线，以屏为纸——把每一张图纸看得清清楚楚。</string>
     <string name="more_clear_history">清除最近记录</string>
+    <string name="more_identity">离线 DWG 看图 · 零权限 · 本机存储</string>
+    <string name="more_section_formats">支持格式</string>
+    <string name="more_settings_summary">外观 · 测量 · 通用</string>
+    <string name="more_help_summary">手势 · 测量 · 批注 · 导出</string>
+    <string name="more_feedback_summary">问题反馈</string>
+    <string name="more_cache_title">缩略图缓存</string>
+    <string name="more_records_title">最近记录</string>
+    <string name="more_clear">清除</string>
+    <plurals name="more_records_count">
+        <item quantity="other">%1$d 条</item>
+    </plurals>
+    <string name="more_footer">完全离线运行 · 零权限 · 不收集任何数据</string>
     <string name="clear_history_text">将删除全部最近打开记录，收藏保留。确定继续吗？</string>
     <string name="clear_history_confirm">清除</string>
 
@@ -97,6 +109,7 @@
     <string name="entity_ellipse">椭圆</string>
     <string name="entity_spline">样条曲线</string>
     <string name="entity_solid">实体填充</string>
+    <string name="entity_hatch">图案填充</string>
     <string name="entity_point">点</string>
     <string name="entity_unknown">未知</string>
 

@@ -854,7 +854,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -868,7 +868,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Print,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -882,7 +882,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.FileUpload,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -896,7 +896,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.PictureAsPdf,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -910,7 +910,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Description,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -924,7 +924,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.TableChart,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -938,7 +938,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Info,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -952,7 +952,7 @@ fun ViewerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Compare,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                         },
                         onClick = {
@@ -973,7 +973,7 @@ fun ViewerScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Compare,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             },
                             onClick = {
@@ -987,7 +987,7 @@ fun ViewerScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             },
                             onClick = {
@@ -1054,7 +1054,7 @@ fun ViewerScreen(
                         // 无「取消」按钮：左滑返回 / 顶栏返回即取消本次打开（宿主统一处理）
                         Text(
                             text = stringResource(R.string.loading_cancel_hint),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -1095,7 +1095,7 @@ fun ViewerScreen(
                         if (!parseDiag.isNullOrBlank()) {
                             Text(
                                 text = parseDiag,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
@@ -1160,7 +1160,7 @@ fun ViewerScreen(
                                 ) {
                                     Text(
                                         text = name,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelLarge,
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.onPrimary
                                         } else {
@@ -1168,7 +1168,7 @@ fun ViewerScreen(
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     )
                                 }
                             }
@@ -1192,7 +1192,7 @@ fun ViewerScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.zoom_percent, zoomPercent),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
@@ -1210,9 +1210,9 @@ fun ViewerScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.fast_mode),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
                 }
@@ -1232,19 +1232,15 @@ fun ViewerScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.compare_indicator, compareName ?: ""),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            IconButton(
-                                onClick = onCompareClear,
-                                modifier = Modifier.size(28.dp),
-                            ) {
+                            IconButton(onClick = onCompareClear) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.compare_clear),
-                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
@@ -1333,7 +1329,7 @@ fun ViewerScreen(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(24.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Box(modifier = Modifier.weight(1f)) {
@@ -1364,7 +1360,7 @@ fun ViewerScreen(
                         if (searchQuery.isNotBlank()) {
                             Text(
                                 text = stringResource(R.string.search_result_count, searchResults.size),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -1790,7 +1786,7 @@ private fun PlotChip(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = if (selected) {
                 MaterialTheme.colorScheme.onPrimary
             } else {
@@ -1798,7 +1794,7 @@ private fun PlotChip(
             },
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.padding(vertical = 9.dp, horizontal = 2.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
         )
     }
 }
@@ -1895,7 +1891,7 @@ private fun ToolRow(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(14.dp))
         Column {
@@ -1924,18 +1920,18 @@ private fun ToolItem(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -2284,6 +2280,7 @@ private fun typeLabel(type: EntityType): String = when (type) {
     EntityType.ELLIPSE -> stringResource(R.string.entity_ellipse)
     EntityType.SPLINE -> stringResource(R.string.entity_spline)
     EntityType.SOLID -> stringResource(R.string.entity_solid)
+    EntityType.HATCH -> stringResource(R.string.entity_hatch)
     EntityType.POINT -> stringResource(R.string.entity_point)
     EntityType.UNKNOWN -> stringResource(R.string.entity_unknown)
 }

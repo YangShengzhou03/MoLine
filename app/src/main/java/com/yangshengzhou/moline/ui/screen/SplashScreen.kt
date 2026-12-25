@@ -89,7 +89,7 @@ fun SplashScreen(modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = stringResource(R.string.splash_copyright),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(bottom = 48.dp),

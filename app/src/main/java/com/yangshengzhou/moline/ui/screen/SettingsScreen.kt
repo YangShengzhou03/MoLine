@@ -80,6 +80,7 @@ import com.yangshengzhou.moline.engine.MeasureUnit
 import com.yangshengzhou.moline.ui.LeafRowDivider
 import com.yangshengzhou.moline.ui.LeafTintedIconCircle
 import com.yangshengzhou.moline.ui.LeafTopBar
+import com.yangshengzhou.moline.ui.formatBytes
 import com.yangshengzhou.moline.ui.theme.LeafRadius
 import com.yangshengzhou.moline.ui.theme.LeafAlpha
 import com.yangshengzhou.moline.ui.theme.LeafSpacing
@@ -231,7 +232,7 @@ private fun SettingsHome(
         decimalsLabel(measureDecimals)
     val generalSummary = stringResource(languageMode.labelRes()) + " · " +
         stringResource(if (keepScreenOn) R.string.settings_on else R.string.settings_off)
-    val dataSummary = thumbCacheSize?.let { formatSize(it) }
+    val dataSummary = thumbCacheSize?.let { formatBytes(it) }
         ?: stringResource(R.string.settings_cache_calculating)
 
     Column(
@@ -338,7 +339,7 @@ private fun SettingsEntry(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LeafTintedIconCircle(icon = icon, circleSize = 36, iconSize = 18)
+        LeafTintedIconCircle(icon = icon, circleSize = 38, iconSize = 20)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = stringResource(titleRes), style = MaterialTheme.typography.bodyLarge)
@@ -354,7 +355,7 @@ private fun SettingsEntry(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LeafAlpha.Inactive),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }
@@ -508,7 +509,7 @@ private fun FontPane(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -538,7 +539,7 @@ private fun FontPane(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -552,7 +553,7 @@ private fun FontPane(
             Icon(
                 imageVector = Icons.Rounded.Add,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.settings_font_add))
@@ -731,7 +732,7 @@ private fun DataPane(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = thumbCacheSize?.let { formatSize(it) }
+                text = thumbCacheSize?.let { formatBytes(it) }
                     ?: stringResource(R.string.settings_cache_calculating),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -838,7 +839,7 @@ private fun AboutPane() {
         Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.about_copyright),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
@@ -1056,10 +1057,4 @@ private fun factorLabel(factor: Int): String = when (factor) {
     else -> stringResource(R.string.settings_factor_scale, 3)
 }
 
-/** 字节数格式化：B / KB / MB。 */
-@Composable
-private fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 20 -> stringResource(R.string.settings_size_mb, bytes / 1048576f)
-    bytes >= 1L shl 10 -> stringResource(R.string.settings_size_kb, bytes / 1024)
-    else -> stringResource(R.string.settings_size_b, bytes)
-}
+

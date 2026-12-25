@@ -40,7 +40,7 @@ fun LayerPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = stringResource(R.string.layer), style = MaterialTheme.typography.titleSmall)
+            Text(text = stringResource(R.string.layer), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
         }
         Column(
@@ -52,7 +52,7 @@ fun LayerPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
@@ -62,7 +62,7 @@ fun LayerPanel(
                     )
                     Text(
                         text = layer.name,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -71,9 +71,9 @@ fun LayerPanel(
                     val count = entityCounts.getOrNull(layer.index) ?: 0
                     Text(
                         text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(start = 12.dp),
                     )
                 }
             }

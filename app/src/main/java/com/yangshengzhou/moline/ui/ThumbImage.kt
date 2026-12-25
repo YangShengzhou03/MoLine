@@ -61,7 +61,7 @@ fun ThumbImage(
                 imageVector = Icons.Rounded.Description,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = LeafAlpha.Inactive),
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(32.dp),
             )
         }
     }

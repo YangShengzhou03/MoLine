@@ -28,7 +28,10 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // 有签名配置时输出已签名 release APK，否则退回未签名
             if (keystoreProps.getProperty("storeFile") != null) {
                 signingConfig = signingConfigs.create("release") {

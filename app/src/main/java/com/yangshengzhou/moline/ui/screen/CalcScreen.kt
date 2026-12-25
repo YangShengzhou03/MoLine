@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,10 +161,7 @@ internal fun ExprSection(measureDecimals: Int) {
                     text = stringResource(R.string.calc_expr),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                TextButton(
-                    onClick = { text = "" },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                ) {
+                TextButton(onClick = { text = "" }) {
                     Text(stringResource(R.string.calc_clear))
                 }
             }
@@ -178,8 +174,6 @@ internal fun ExprSection(measureDecimals: Int) {
                     OutlinedButton(
                         onClick = { text += insert },
                         shape = LeafRadius.Control,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp),
                     ) {
                         Text(label, style = MaterialTheme.typography.labelLarge)
                     }
@@ -271,8 +265,6 @@ internal fun ScaleSection(measureDecimals: Int) {
                     OutlinedButton(
                         onClick = { ratioText = "1:$n" },
                         shape = LeafRadius.Control,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp),
                     ) {
                         Text("1:$n", style = MaterialTheme.typography.labelLarge)
                     }

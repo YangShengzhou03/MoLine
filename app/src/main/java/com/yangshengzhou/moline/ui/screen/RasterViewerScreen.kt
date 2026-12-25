@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -332,7 +331,6 @@ private fun PdfContent(file: File) {
                     FilledTonalIconButton(
                         onClick = { if (pageIndex > 0) pageIndex-- },
                         enabled = pageIndex > 0,
-                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(Icons.Rounded.ChevronLeft, contentDescription = stringResource(R.string.raster_prev))
                     }
@@ -344,7 +342,6 @@ private fun PdfContent(file: File) {
                     FilledTonalIconButton(
                         onClick = { if (pageIndex < pdf.pageCount - 1) pageIndex++ },
                         enabled = pageIndex < pdf.pageCount - 1,
-                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(Icons.Rounded.ChevronRight, contentDescription = stringResource(R.string.raster_next))
                     }

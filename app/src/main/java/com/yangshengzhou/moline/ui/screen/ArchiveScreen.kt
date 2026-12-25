@@ -44,12 +44,13 @@ import com.yangshengzhou.moline.R
 import com.yangshengzhou.moline.parser.ParseSupport
 import com.yangshengzhou.moline.ui.LeafTintedIconCircle
 import com.yangshengzhou.moline.ui.LeafTopBar
+import com.yangshengzhou.moline.ui.formatBytes
 import com.yangshengzhou.moline.ui.theme.LeafSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
+
 import java.util.zip.ZipFile
 
 /** 压缩包内可打开条目：[path] 为 ZIP 内原始路径（唯一），[name] 仅用于展示。 */
@@ -152,7 +153,8 @@ private fun ArchiveRow(entry: ArchiveEntry, onClick: () -> Unit) {
     ) {
         LeafTintedIconCircle(
             icon = iconFor(entry.name),
-            circleSize = 36,
+            circleSize = 38,
+            iconSize = 20,
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -163,7 +165,7 @@ private fun ArchiveRow(entry: ArchiveEntry, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = formatSize(entry.size),
+                text = formatBytes(entry.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -248,10 +250,4 @@ private fun pruneArchives(context: android.content.Context) {
     dir.listFiles()?.forEach { f -> if (now - f.lastModified() > ARCHIVE_TTL_MS) f.delete() }
 }
 
-private fun formatSize(size: Long): String {
-    if (size <= 0) return ""
-    if (size < 1024) return "$size B"
-    val kb = size / 1024.0
-    if (kb < 1024) return String.format(Locale.US, "%.0f KB", kb)
-    return String.format(Locale.US, "%.1f MB", kb / 1024.0)
-}
+

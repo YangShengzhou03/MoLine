@@ -55,9 +55,22 @@
     <string name="action_search">Search</string>
     <string name="action_clear">Clear</string>
 
-    <string name="more_license_text">Moline is released as open source under the GNU AGPL v3.\nCopyright © 2026 Yangshengzhou. All rights reserved.</string>
+    <string name="more_license_text">Moline is released as open source under the GNU GPL v3.\nCopyright © 2026 Yangshengzhou. All rights reserved.</string>
     <string name="more_about_text">Moline is a free, offline, ad-free professional CAD drawing viewer: browse, measure, and inspect DWG / DXF files. Ink for the line, screen for the paper — see every drawing with perfect clarity.</string>
     <string name="more_clear_history">Clear Recent History</string>
+    <string name="more_identity">Offline DWG viewer · Zero permissions · On-device</string>
+    <string name="more_section_formats">Supported formats</string>
+    <string name="more_settings_summary">Appearance · Measure · General</string>
+    <string name="more_help_summary">Gestures · Measure · Markup · Export</string>
+    <string name="more_feedback_summary">Report an issue</string>
+    <string name="more_cache_title">Thumbnail cache</string>
+    <string name="more_records_title">Recent records</string>
+    <string name="more_clear">Clear</string>
+    <plurals name="more_records_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="more_footer">Fully offline · Zero permissions · No data collected</string>
     <string name="clear_history_text">This will delete all recent open records. Favorites are kept. Continue?</string>
     <string name="clear_history_confirm">Clear</string>
 
@@ -97,6 +110,7 @@
     <string name="entity_ellipse">Ellipse</string>
     <string name="entity_spline">Spline</string>
     <string name="entity_solid">Solid Fill</string>
+    <string name="entity_hatch">Hatch</string>
     <string name="entity_point">Point</string>
     <string name="entity_unknown">Unknown</string>
 

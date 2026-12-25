@@ -297,10 +297,10 @@ fun LeafFileCard(
                 ) {
                     Text(
                         text = formatOf(fileName),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimary,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     )
                 }
                 if (selectionMode) {
@@ -309,7 +309,7 @@ fun LeafFileCard(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(8.dp)
-                            .size(22.dp)
+                            .size(24.dp)
                             .then(
                                 if (selected) {
                                     Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
@@ -328,7 +328,7 @@ fun LeafFileCard(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
                     }
@@ -345,7 +345,7 @@ fun LeafFileCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = timeText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

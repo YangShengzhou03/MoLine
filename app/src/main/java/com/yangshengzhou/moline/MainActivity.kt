@@ -200,6 +200,12 @@ private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching 
     }
 }.getOrNull()
 
+/**
+ * 文件名兜底清洗：下载目录的 raw: Uri 末段是整条路径，
+ * 直接展示会让顶栏标题变成 `raw:/sdcard/Download/x.dwg`。
+ */
+private fun cleanName(raw: String): String = raw.substringAfterLast('/').removePrefix("raw:")
+
 /** 批量分享原文件：ACTION_SEND_MULTIPLE，携带全部记录的读授权。 */
 private fun shareRecords(context: Context, records: List<DrawingRecord>) {
     runCatching {
@@ -469,10 +475,12 @@ private fun LeafApp(
     }
 
     fun loadDocument(uri: Uri, displayName: String? = null) {
-        val name = displayName
-            ?: queryDisplayName(context, uri)
-            ?: uri.lastPathSegment
-            ?: uri.toString()
+        val name = cleanName(
+            displayName
+                ?: queryDisplayName(context, uri)
+                ?: uri.lastPathSegment
+                ?: uri.toString(),
+        )
         // 查看页返回目标 = 打开时的页面（如搜索列表）；重试时保持不变。
         // 启动页直接打开图纸时回退目标取首页，避免停在启动页。
         if (page != LeafPage.VIEWER) {
@@ -580,7 +588,11 @@ private fun LeafApp(
 
     /** 加载用于对比的第二张图纸：只解析建模，不切换当前图纸与页面。 */
     fun loadCompareDocument(uri: Uri) {
-        val name = queryDisplayName(context, uri) ?: uri.lastPathSegment ?: uri.toString()
+        val name = cleanName(
+            queryDisplayName(context, uri)
+                ?: uri.lastPathSegment
+                ?: uri.toString(),
+        )
         scope.launch(Dispatchers.IO) {
             val snapshot = if (FileSupport.hasFreshSnapshot(context, uri)) {
                 FileSupport.snapshotFile(context, uri)
@@ -1022,6 +1034,7 @@ private fun LeafApp(
                         keepScreenOn = keepScreenOn,
                         languageMode = languageMode,
                         thumbCacheSize = thumbCacheSize,
+                        recordCount = records.count { !it.favorite },
                         showGrid = showGrid,
                         lineWidths = lineWidths,
                         textScale = textScale,
