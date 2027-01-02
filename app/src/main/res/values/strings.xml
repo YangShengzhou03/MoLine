@@ -1,0 +1,454 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">墨线</string>
+    <string name="tab_favorite">收藏</string>
+    <string name="tab_me">我</string>
+    <string name="tab_files">文件</string>
+    <string name="tab_tools">工具箱</string>
+    <string name="tools_favorites_title">收藏图纸</string>
+    <string name="tools_favorites_desc">收藏过的图纸集中在这里</string>
+    <string name="more_menu">更多</string>
+    <string name="unnamed_drawing">未命名图纸</string>
+    <string name="open_drawing">打开图纸</string>
+    <string name="layer">图层</string>
+    <string name="open_failed">文件打不开</string>
+    <string name="open_failed_hint">文件可能已被移动、删除或格式不受支持，可重试或重新选择文件</string>
+    <string name="close">关闭</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">确定</string>
+    <string name="recents_empty">暂无最近文件</string>
+    <string name="home_search_hint">搜索已打开过的图纸名称</string>
+    <string name="search_empty">无匹配文件</string>
+    <string name="search_empty_hint">换个关键词试试</string>
+    <string name="search_history_title">搜索历史</string>
+    <string name="action_retry">重试</string>
+    <string name="favorites_empty">暂无收藏</string>
+    <!-- 内置示例图纸 -->
+    <string name="sample_drawing_site">餐厅建筑施工图.dwg</string>
+    <string name="sample_drawing_locker">储物柜节点详图.dwg</string>
+    <string name="sample_drawing_legacy">示例平面图（R14）.dwg</string>
+    <string name="action_favorite">收藏</string>
+    <string name="action_unfavorite">取消收藏</string>
+    <string name="action_delete">删除</string>
+    <string name="action_search">搜索</string>
+    <string name="action_clear">清除</string>
+    <string name="more_license_text">墨线自研代码以 GNU GPL v3 发布。\nCopyright © 2026 Yangshengzhou，依法保留全部权利。</string>
+    <string name="more_about_text">墨线是一款离线、无广告的专业 CAD 看图工具：DWG 直接看图，DXF 支持测量与属性查看，还能把图纸导出为 PDF 与图片。以墨为线，以屏为纸——把每一张图纸看得清清楚楚。</string>
+    <string name="more_records_title">最近记录</string>
+    <string name="entity_line">直线</string>
+    <string name="entity_polyline">多段线</string>
+    <string name="entity_circle">圆</string>
+    <string name="entity_arc">圆弧</string>
+    <string name="entity_text">单行文字</string>
+    <string name="entity_mtext">多行文字</string>
+    <string name="entity_insert">块参照</string>
+    <string name="entity_ellipse">椭圆</string>
+    <string name="entity_spline">样条曲线</string>
+    <string name="entity_solid">实体填充</string>
+    <string name="entity_hatch">图案填充</string>
+    <string name="entity_point">点</string>
+    <string name="entity_unknown">未知</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_group_appearance">外观</string>
+    <string name="settings_group_general">通用</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_language_hint">切换后立即重启应用界面</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh">中文</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_group_data">数据</string>
+    <string name="settings_measure_unit">测量单位</string>
+    <string name="settings_export_factor">导出默认倍率</string>
+    <string name="settings_theme_mode">主题模式</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_show_grid">画布网格</string>
+    <string name="settings_show_grid_hint">查看 DXF 等矢量图纸时显示自适应网格线</string>
+    <string name="settings_grid_on">网格开</string>
+    <string name="settings_grid_off">网格关</string>
+    <string name="settings_line_widths">线宽渲染</string>
+    <string name="settings_line_widths_on">按图纸线宽</string>
+    <string name="settings_line_widths_off">统一细线</string>
+    <string name="settings_text_scale">文字大小</string>
+    <string name="settings_measure_decimals">测量小数位</string>
+    <string name="settings_keep_screen_on">查看时保持屏幕常亮</string>
+    <string name="settings_keep_screen_on_hint">看图过程中屏幕不会自动熄灭</string>
+    <string name="thumbs_cleared">缩略图缓存已清除</string>
+    <string name="settings_measure_export">测量与导出</string>
+    <string name="settings_on">开</string>
+    <string name="settings_off">关</string>
+    <string name="settings_cache_usage">缩略图缓存占用</string>
+    <string name="settings_cache_note">清除后不影响图纸文件，列表缩略图会在浏览时重新生成</string>
+    <plurals name="settings_records_count">
+        <item quantity="other">%1$d 条记录</item>
+    </plurals>
+    <string name="settings_records_note">清除后最近打开列表会清空，收藏的图纸不受影响</string>
+    <string name="settings_clear_now">清除缓存</string>
+    <string name="settings_cache_calculating">计算中…</string>
+    <string name="settings_summary_offline">完全离线 · 不收集数据</string>
+    <string name="settings_summary_noperm">零权限运行</string>
+    <string name="settings_about">关于墨线</string>
+    <string name="about_values_title">品牌价值观</string>
+    <string name="value_free_title">纯净无广</string>
+    <string name="value_free_desc">不做流量变现，不推任何广告</string>
+    <string name="value_offline_title">离线优先</string>
+    <string name="value_offline_desc">无网络也能完成全部工作</string>
+    <string name="value_privacy_title">隐私为本</string>
+    <string name="value_privacy_desc">零权限，数据永不离开设备</string>
+    <string name="value_craft_title">克制专注</string>
+    <string name="value_craft_desc">专注看图与测量，把细节做透</string>
+    <string name="settings_privacy">隐私政策</string>
+    <string name="settings_license">许可协议</string>
+    <string name="settings_opensource">开源软件声明</string>
+    <string name="settings_permissions">系统权限</string>
+    <string name="settings_text_scale_standard">标准</string>
+    <string name="settings_text_scale_large">大</string>
+    <string name="settings_text_scale_xlarge">特大</string>
+    <string name="settings_decimals_integer">整数</string>
+    <string name="settings_decimals_one">1 位小数</string>
+    <string name="settings_decimals_two">2 位小数</string>
+    <string name="settings_factor_scale">%1$dx</string>
+    <string name="settings_license_summary">GPLv3</string>
+    <string name="settings_opensource_summary">Jetpack Compose · Kotlin · 零权限离线</string>
+    <string name="settings_size_mb">%1$.1f MB</string>
+    <string name="settings_size_kb">%1$d KB</string>
+    <string name="settings_size_b">%1$d B</string>
+    <!-- 法律合规页采用「标题|正文」多节结构（ADR-036），加载时以首个 | 分隔 -->
+    <string-array name="privacy_sections">
+        <item>概述|墨线（下称「本应用」）由版权所有者开发并提供。本政策说明本应用如何处理您的信息与数据。本政策的每一条内容均基于本应用的真实行为撰写：本应用完全在您的设备本地运行，不建立任何网络连接，不包含任何联网能力，属于纯单机离线软件，依法无需 ICP 备案。</item>
+        <item>我们不收集任何信息|本应用不收集、不记录、不上传任何个人信息或使用数据：无云端账号，不注册；「登录」仅在本机记录身份，不联网、不上传；无埋点统计，不追踪任何使用行为；不读取通讯录、位置、相册、剪贴板等任何系统数据；不包含任何统计、广告或追踪 SDK。</item>
+        <item>数据的存储与去向|您打开的图纸文件仅在设备本地解析、渲染，不做任何网络传输；为加快再次打开，应用会在自己的私有存储目录中保留一份图纸副本，该副本仅本应用可以访问，不会离开您的设备；最近打开记录、收藏与偏好设置也保存在本应用的私有存储目录中；除您主动使用系统分享、或在意见反馈中主动复制内容并跳转外部浏览器提交外，任何数据都不会离开您的设备；意见反馈入口仅复制文本或打开链接，不会自动发送或上传任何内容，实际发送由您在应用外完成；卸载本应用即彻底删除上述全部数据。</item>
+        <item>缓存数据|为提升浏览体验，本应用会在本地缓存图纸缩略图与已打开图纸的私有副本。缓存仅用于加快列表加载与再次打开速度，可在「设置 → 数据」中一键清除，或移除对应记录；清除缓存不影响任何图纸文件本身。</item>
+        <item>数据安全与备份责任|本应用不修改、不删除您的原始图纸文件。您打开的图纸与其备份、导出产物的妥善保管由您自行负责；因设备故障、系统清理、卸载应用或误操作导致的任何数据丢失，本应用不承担责任。请对重要图纸自行做好备份。</item>
+        <item>未成年人保护|本应用为工程制图专业工具，不面向儿童收集任何信息，也不包含任何不适于未成年人的内容。</item>
+        <item>政策变更|若未来版本对数据处理行为有任何变化，我们将第一时间在本页面更新说明，并以显著方式标注生效日期。本应用的承诺始终不变：绝不以任何形式上传您的图纸与使用数据。</item>
+        <item>联系我们|如您对本政策有任何疑问、意见或建议，可通过应用内「我 → 意见反馈」复制反馈模板，或点击「打开仓库 Issue」跳转到开源项目仓库的 Issue 系统，由您在应用外提交；本应用自身不建立任何网络连接。</item>
+    </string-array>
+    <string-array name="license_sections">
+        <item>协议概述|墨线是一款自由软件，依据 GNU 通用公共许可证第 3 版（GNU GPL v3）发布。您可以自由地使用、学习、修改与再分发本软件，但须遵守 GPLv3 的相应条件。本页面为协议要点摘要，不构成协议文本本身；完整条款以 GNU GPL v3 官方文本为准。</item>
+        <item>授权范围|依据 GPLv3，您享有以下自由：为任何目的运行本软件，不受领域限制；研究本软件源码，并按您的需要修改；再发布本软件的原样副本；发布您修改后的新版本。</item>
+        <item>授权条件|分发本软件或其修改版本时，须以 GPLv3 相同许可证发布，并提供完整对应源码；不得移除或更改软件中的版权与许可声明；如以二进制形式分发，须随附源码或提供可获取源码的有效途径。</item>
+        <item>无担保声明|本软件按「现状」提供，不附带任何担保。在适用法律允许的最大范围内，版权所有者与贡献者均不提供任何明示或默示的担保，包括但不限于适销性、特定用途适用性与不侵权的担保。您需自行承担使用本软件所产生的全部风险，包括图纸解析结果的正确性风险——本应用的解析与测量结果仅供参考，不能替代专业软件的校核与正式设计文件。</item>
+        <item>责任限制|在任何情况下，对于因使用或无法使用本软件而导致的任何数据损失、利润损失、工程损失，或任何直接、间接、附带、特殊与后果性损害，版权所有者与贡献者均不承担责任，法律另有强制性规定的除外。您确认已充分知悉本软件为免费开源软件，该责任限制是使用本软件的前提条件。</item>
+        <item>商标与品牌|「墨线」「Moline」名称、标识与品牌元素不属于 GPLv3 的授权范围。修改版本可以自由分发，但不得以「墨线」「Moline」名义宣传或分发，避免与原版混淆。</item>
+        <item>第三方组件|本软件使用的第三方组件（详见「开源软件声明」）各自受其原始许可证约束，其许可条款独立适用且不因本协议而改变。</item>
+        <item>许可的终止|若您违反 GPLv3 条款，您获得的许可将自动终止；终止不影响依据同一许可证合法获得本软件副本的第三方的既有权利。</item>
+        <item>版权声明|本软件版权归 Yangshengzhou 所有（Copyright © 2026 Yangshengzhou），依法保留全部法定权利。GNU GPL v3 完整文本可在 www.gnu.org/licenses 获取。</item>
+    </string-array>
+    <string-array name="opensource_sections">
+        <item>声明概述|墨线在开发过程中使用了以下优秀开源项目，谨向全体贡献者致以诚挚感谢。各组件的权利归其各自所有者所有，本应用对第三方组件的使用严格遵循其原始许可证。</item>
+        <item>Kotlin 与 Jetpack Compose（Apache License 2.0）|界面层基于 Google Jetpack Compose 与 AndroidX 构建，开发语言为 Kotlin。Apache License 2.0 允许自由使用、修改与商用，须保留版权与许可声明。</item>
+        <item>DWG 看图内核|DWG 图纸的打开与显示由随安装包内置的闭源绘图内核完成，运行时无需网络、无需额外授权文件，图纸不会离开您的设备。</item>
+        <item>Android 开源项目|本应用运行于 Android 平台，使用了 Android 开源项目（AOSP）提供的框架、图形与运行时能力。</item>
+        <item>自研部分的权利|DXF 解析器、几何计算内核、渲染管线与全部界面代码为本项目原创。墨线的名称、品牌标识与全部自研代码的权利由版权所有者保留（Copyright © 2026 Yangshengzhou），依法享有著作权并保留追究侵权的权利。</item>
+        <item>完整许可文本|各组件许可证的完整文本可在其官方项目页面获取：Apache License 2.0 见 www.apache.org/licenses，GNU GPL v3 见 www.gnu.org/licenses。</item>
+    </string-array>
+    <string-array name="permissions_sections">
+        <item>零权限承诺|墨线不申请任何 Android 系统权限：不申请存储、定位、相机、麦克风、通讯录、电话、网络等任何普通或危险权限。您可以随时在系统「设置 → 应用 → 墨线 → 权限」中核实——权限列表为空。</item>
+        <item>文件访问的工作方式|打开图纸通过系统文件选择器（SAF，Storage Access Framework）完成：由您主动选择文件，系统将所选文件内容的临时读取权授予应用。应用只能访问您明确选择的图纸文件，无法扫描或读取您设备上的任何其他文件。</item>
+        <item>屏幕常亮|查看图纸时的「屏幕常亮」功能使用 Android 标准窗口标志（FLAG_KEEP_SCREEN_ON）实现，属于窗口行为设置，无需申请任何权限。</item>
+        <item>为什么坚持零权限|零权限意味着：无网络权限，使「上传数据」在系统层面不可能发生；无存储权限，使「扫描您的文件」同样不可能；应用不构成任何隐私攻击面。这是本应用隐私承诺的技术基石，而不仅是口号。</item>
+        <item>未来的权限原则|若未来确需引入某项权限，将严格遵循三条原则：最小必要——只申请功能所必需的最小权限；用途透明——在本页面向您说明用途与必要性；可选降级——拒绝授权不影响核心功能的使用。</item>
+    </string-array>
+    <string name="unit_mm">毫米 (mm)</string>
+    <string name="unit_cm">厘米 (cm)</string>
+    <string name="unit_m">米 (m)</string>
+    <string name="unit_in">英寸 (in)</string>
+    <string name="help_gesture_title">手势</string>
+    <string name="help_gesture_text">单指拖动平移，松手后带惯性滑动；双指捏合缩放；双击快速放大。点底部工具条「适应屏幕」可随时回到全图，图纸方向始终不变。</string>
+    <string name="help_measure_title">测量</string>
+    <string name="help_measure_text">点「测量」后依次点击两点得到长度，吸附到端点时显示绿色方块、吸附到中点时显示三角；再点一次「测量」退出。精度与小数位在右上角「更多」里切换（毫米 / 米 / 图纸单位）。</string>
+    <string name="help_inspect_title">属性</string>
+    <string name="help_inspect_text">点「属性」后点击对象，浮层显示对象类型、所在图层、长度与顶点数，被选中的对象同时高亮描边。</string>
+    <string name="help_layer_title">图层</string>
+    <string name="help_layer_text">点「图层」查看图层名、颜色与实体数量，点击行即可显隐，点面板外空白处收起。</string>
+    <string name="help_canvas_title">画布</string>
+    <string name="help_canvas_text">默认白底显示，图层色即 ACI 原色；可在「更多」里切到深色画布。开启「统计」可实时看到实体数、瓦片数、线段数、缓存占用与构建耗时。</string>
+    <string name="help_library_title">图纸库</string>
+    <string name="help_library_text">打开过的图纸会在应用内保留副本，可离线再次打开；星标即加入收藏，「我」页的「我的图纸」一栏可查看全部记录。</string>
+    <string name="help_export_title">转 PDF / 图片</string>
+    <string name="help_export_text">工具箱页可直接把图纸转成 PDF 或 PNG，结果保存到本机下载目录；DXF 等矢量图纸的 PDF 保留矢量线条并按图幅自动横竖，DWG 按 A4 渲染成高清位图。</string>
+    <string name="calc_convert">单位换算</string>
+    <string name="calc_engineer">工程计算</string>
+    <string name="calc_kind_length">长度</string>
+    <string name="calc_kind_area">面积</string>
+    <string name="calc_kind_angle">角度</string>
+    <string name="calc_from">从</string>
+    <string name="calc_to">到</string>
+    <string name="calc_value">输入值</string>
+    <string name="calc_polar">坐标正算</string>
+    <string name="calc_inverse">坐标反算</string>
+    <string name="calc_x1">X1</string>
+    <string name="calc_y1">Y1</string>
+    <string name="calc_x2">X2</string>
+    <string name="calc_y2">Y2</string>
+    <string name="calc_dist">距离</string>
+    <string name="calc_azimuth">方位角（度）</string>
+    <string name="calc_result_x">结果 X</string>
+    <string name="calc_result_y">结果 Y</string>
+    <string name="calc_wait_input">填写完整参数后自动显示结果</string>
+    <string name="calc_invalid">请输入有效数字</string>
+    <string name="calc_expr">表达式计算</string>
+    <string name="calc_expr_hint">例如 (2+3)×sin(30)</string>
+    <string name="calc_expr_error">表达式无效或无法计算</string>
+    <string name="calc_clear">清空</string>
+    <string name="calc_scale">比例尺换算</string>
+    <string name="calc_scale_to_actual">图上→实际</string>
+    <string name="calc_scale_to_map">实际→图上</string>
+    <string name="calc_scale_ratio">比例 1:N（可输 1:500 或 500）</string>
+    <string name="calc_scale_map_len">图上长度（mm）</string>
+    <string name="calc_scale_actual_len">实际长度（m）</string>
+    <string name="calc_scale_presets">常用比例</string>
+    <string name="calc_scale_actual_result">实际长度</string>
+    <string name="calc_scale_map_result">图上长度</string>
+    <string name="calc_dms">度分秒转换</string>
+    <string name="calc_dms_to_decimal">度分秒→十进制</string>
+    <string name="calc_dms_to_dms">十进制→度分秒</string>
+    <string name="calc_dms_degree">度</string>
+    <string name="calc_dms_minute">分</string>
+    <string name="calc_dms_second">秒</string>
+    <string name="calc_dms_decimal">十进制度（可输 45°30′20″）</string>
+    <string name="calc_dms_result_decimal">十进制度</string>
+    <string name="calc_geo">几何与结构</string>
+    <string name="calc_geo_triangle">三角形</string>
+    <string name="calc_geo_circle">圆与弧</string>
+    <string name="calc_geo_steel">钢材重量</string>
+    <string name="calc_geo_side_a">边 a</string>
+    <string name="calc_geo_side_b">边 b</string>
+    <string name="calc_geo_side_c">边 c</string>
+    <string name="calc_geo_included_c">夹角 C（度）</string>
+    <string name="calc_geo_third_side">第三边 c</string>
+    <string name="calc_geo_angle_a">角 A（度）</string>
+    <string name="calc_geo_angle_b">角 B（度）</string>
+    <string name="calc_geo_angle_c">角 C（度）</string>
+    <string name="calc_geo_area">面积</string>
+    <string name="calc_geo_radius">半径</string>
+    <string name="calc_geo_center_angle">圆心角（度）</string>
+    <string name="calc_geo_arc_length">弧长</string>
+    <string name="calc_geo_sector_area">扇形面积</string>
+    <string name="calc_geo_circle_area">圆面积</string>
+    <string name="calc_geo_circle_circum">圆周长</string>
+    <string name="calc_steel_bar">圆钢</string>
+    <string name="calc_steel_plate">钢板</string>
+    <string name="calc_steel_pipe">钢管</string>
+    <string name="calc_steel_diameter">直径（mm）</string>
+    <string name="calc_steel_outer">外径（mm）</string>
+    <string name="calc_steel_wall">壁厚（mm）</string>
+    <string name="calc_steel_thick">厚度（mm）</string>
+    <string name="calc_steel_width">宽度（mm）</string>
+    <string name="calc_steel_length">长度（m）</string>
+    <string name="calc_steel_qty">数量</string>
+    <string name="calc_steel_per_meter">理论重量（kg/m）</string>
+    <string name="calc_steel_sheet">单张重量（kg）</string>
+    <string name="calc_steel_total">总重（kg）</string>
+    <string name="calc_unit_mu">亩</string>
+    <string name="calc_expr_desc">科学表达式，支持函数与常量</string>
+    <string name="calc_scale_desc">1:N 比例尺，图上 / 实际互算</string>
+    <string name="calc_convert_desc">长度、面积、角度单位互转</string>
+    <string name="calc_dms_desc">度分秒与十进制度互转</string>
+    <string name="calc_engineer_desc">坐标正算与反算</string>
+    <string name="calc_geo_desc">三角形、圆与弧、钢材重量</string>
+    <string name="back">返回</string>
+    <string name="version">版本 %1$s</string>
+    <string name="favorites_empty_hint">打开图纸后点击右上角星标即可收藏</string>
+    <string name="recents_empty_hint">打开图纸，这里就会留下记录</string>
+    <string name="splash_copyright">© 2026 Moline 墨线 · Yangshengzhou</string>
+    <string name="search_all_count">全部图纸 %1$d 张</string>
+    <plurals name="search_result_count">
+        <item quantity="other">找到 %1$d 个结果</item>
+    </plurals>
+    <string name="more_tagline">执墨线 · 观万象</string>
+    <!-- 解析失败诊断 -->
+    <string name="diag_app">App: %1$s %2$s</string>
+    <string name="diag_android">Android: %1$s (API %2$d)</string>
+    <string name="diag_device">Device: %1$s %2$s</string>
+    <!-- 崩溃日志（本地，不自动上传） -->
+    <string name="crash_title">上次运行异常</string>
+    <string name="crash_text">墨线上次启动时出现异常并已退出。可导出本地日志，随反馈一起发送，帮助定位问题；日志仅保存在你的设备上，不会自动上传。</string>
+    <string name="crash_export">导出日志</string>
+    <string name="crash_close">关闭</string>
+    <!-- 意见反馈 -->
+    <string name="feedback_intro_title">说说你的想法</string>
+    <string name="feedback_intro_text">无论是功能建议、体验问题还是图纸打开失败，都欢迎反馈。描述问题时尽量说明操作步骤与图纸格式（DWG / DXF），会让问题更快定位。</string>
+    <string name="feedback_desc_title">问题描述（可选）</string>
+    <string name="feedback_desc_placeholder">例如：打开某 DXF 时填充显示异常，或希望增加某功能…</string>
+    <string name="feedback_diag_title">诊断信息</string>
+    <string name="feedback_action_title">提交反馈</string>
+    <string name="feedback_copy">复制反馈模板</string>
+    <string name="feedback_copied">反馈模板已复制，去仓库 Issue 粘贴提交即可</string>
+    <string name="feedback_open_issue">打开仓库 Issue</string>
+    <string name="feedback_open_issue_failed">没有找到可打开链接的应用</string>
+    <string name="feedback_issue_url">https://github.com/YangShengzhou03/MoLine/issues</string>
+    <string name="feedback_template">问题描述：\n%1$s\n\n%2$s</string>
+    <string name="feedback_channel_title">反馈渠道</string>
+    <string name="feedback_channel_text">点击「打开仓库 Issue」跳转到开源仓库提交页，粘贴已复制的反馈模板即可；也可到应用商店评论区留言。两种方式均不会自动上传任何数据，发送动作由你在应用外主动完成。</string>
+    <!-- 字体替换 -->
+    <string name="settings_font_title">字体替换</string>
+    <string name="settings_font_import">导入字体文件</string>
+    <string name="settings_font_imported">已导入字体</string>
+    <string name="settings_font_map">替换规则</string>
+    <string name="settings_font_map_hint">源字体名 → 目标字体；目标从内置 / 已导入字体中选择（不使用系统字体）</string>
+    <string name="settings_font_add">添加替换</string>
+    <string name="settings_font_source">源字体名</string>
+    <string name="settings_font_target">目标字体</string>
+    <string name="settings_font_none">尚未导入字体，可先导入 TTF / OTF / TTC / SHX</string>
+    <string name="settings_font_import_failed">字体导入失败</string>
+    <!-- 栅格查看（位图 / PDF） -->
+    <string name="tab_raster">栅格查看</string>
+    <string name="raster_error">这个文件无法预览</string>
+    <string name="raster_unsupported_os">当前系统版本不支持该图片格式，请升级系统后重试</string>
+    <string name="raster_info_image">%1$s · %2$d × %3$d</string>
+    <plurals name="raster_info_pdf">
+        <item quantity="other">%1$s · 共 %2$d 页</item>
+    </plurals>
+    <string name="raster_rotate">旋转</string>
+    <string name="raster_page">第 %1$d / %2$d 页</string>
+    <string name="raster_prev">上一页</string>
+    <string name="raster_next">下一页</string>
+    <string name="raster_reset">复位视图</string>
+    <!-- 压缩包浏览 -->
+    <string name="tab_archive">压缩包</string>
+    <string name="archive_empty">压缩包内没有可打开的文件</string>
+    <string name="archive_extract_failed">文件解压失败，可能已损坏</string>
+    <!-- 墨斗查看器 -->
+    <string name="viewer_canvas_to_light">切到白底画布</string>
+    <string name="viewer_canvas_to_dark">切到深色画布</string>
+    <string name="viewer_stats_show">显示引擎指标</string>
+    <string name="viewer_stats_hide">隐藏引擎指标</string>
+    <string name="viewer_decimals">小数位：%1$d 位</string>
+    <string name="viewer_unit">单位：%1$s</string>
+    <string name="viewer_unit_drawing">图纸单位</string>
+    <string name="viewer_unit_mm">毫米</string>
+    <string name="viewer_unit_m">米</string>
+    <string name="viewer_tool_fit">适应</string>
+    <string name="viewer_tool_measure">测量</string>
+    <string name="viewer_tool_pick">拾取</string>
+    <string name="viewer_tool_layers">图层</string>
+    <string name="viewer_preparing">正在准备…</string>
+    <string name="viewer_parsing">正在解析图纸…</string>
+    <string name="viewer_tap_blank_hint">点空白处取消</string>
+    <string name="viewer_pick_title">%1$s · %2$s</string>
+    <string name="viewer_pick_detail">长度 %1$s · 顶点 %2$d · %3$s</string>
+    <string name="viewer_stats_text">墨斗 · 实体 %1$d · 瓦片 %2$d · 线段 %3$d\n缓存 %4$dMB · 构建 %5$dms · 就绪 %6$d%%</string>
+    <!-- ODA 内核看图（DWG） -->
+    <string name="viewer_oda">看图</string>
+    <string name="viewer_export_pdf">导出 PDF</string>
+    <string name="viewer_export_png">导出 PNG</string>
+    <string name="viewer_export_hd">导出高清 PNG</string>
+    <string name="viewer_tool_layout">布局</string>
+    <string name="viewer_tool_text">文字</string>
+    <string name="viewer_search_title">查找文字</string>
+    <string name="viewer_search_hint">输入文字内容</string>
+    <string name="viewer_search_empty">未找到匹配的文字</string>
+    <string name="viewer_search_empty_hint">换个关键词试试</string>
+    <plurals name="viewer_search_count">
+        <item quantity="other">找到 %1$d 处文字</item>
+    </plurals>
+    <string name="viewer_search_layer">图层：%1$s</string>
+    <string name="viewer_grid_on">网格线：开</string>
+    <string name="viewer_grid_off">网格线：关</string>
+    <string name="oda_loading">正在打开图纸…</string>
+    <string name="oda_open_failed_hint">图纸可能已损坏或版本过高，可以重试或换一个文件</string>
+    <string name="oda_unsupported_title">本机无法打开 DWG</string>
+    <string name="oda_unsupported_hint">DWG 看图需要 64 位 ARM 设备，本机处理器不在支持范围</string>
+    <!-- 记录时间（列表行相对时间） -->
+    <string name="time_today">今天 %1$s</string>
+    <string name="time_yesterday">昨天 %1$s</string>
+    <string name="time_month_day">M月d日 HH:mm</string>
+    <!-- 图纸转换 -->
+    <string name="convert_running">正在转换，请稍候</string>
+    <string name="convert_done">已保存到「下载」：%1$s</string>
+    <string name="convert_failed_parse">图纸读不出来，请换一个文件</string>
+    <string name="convert_failed_render">图纸已读取，但导出渲染失败</string>
+    <string name="convert_failed_save">保存失败，请检查存储空间后重试</string>
+    <string name="convert_failed_dwg_device">本机处理器不支持渲染 DWG，无法转换</string>
+    <string name="convert_share">分享</string>
+    <string name="convert_share_failed">没有找到可以分享的应用</string>
+    <!-- ===== 文件页 / 我页文案 ===== -->
+    <string name="home_recent">最近打开</string>
+    <string name="home_all_list">全部列表</string>
+    <string name="home_new_added">%1$s 新添加</string>
+    <!-- 首页 VIP 横幅与快捷卡 -->
+    <string name="home_vip_badge">CADVIP</string>
+    <string name="home_vip_headline">专业版全功能无限使用</string>
+    <string name="home_vip_subtitle">DWG/DXF 全格式 · 高清导出 · 无广告打扰</string>
+    <string name="home_vip_ribbon">创始价 ¥29.9/年 · 内测期免费</string>
+    <string name="home_quick_ai">AI助手</string>
+    <string name="home_ai_pending">筹备中</string>
+    <string name="home_quick_view">看图</string>
+    <string name="home_quick_convert">转换</string>
+    <!-- 工具箱格式转换 -->
+    <string name="tools_group_convert">格式转换</string>
+    <string name="tools_convert_flow">本机处理 · 无需联网</string>
+    <string name="tools_pdf_title">图纸转 PDF</string>
+    <string name="tools_pdf_desc">按 A4 排版输出，适合打印与分享</string>
+    <string name="tools_image_title">图纸转图片</string>
+    <string name="tools_image_desc">导出 PNG 图片，便于分享</string>
+    <string name="tools_hd_title">高清 PNG 导出</string>
+    <string name="tools_hd_desc">288DPI，放大查看不模糊</string>
+    <!-- 我页会员卡 -->
+    <string name="me_login">立即登录</string>
+    <string name="me_member_corner">内测中</string>
+    <string name="me_member_title">开通CAD会员</string>
+    <string name="me_member_subtitle">高清导出、格式转换、专业测量全部不限次</string>
+    <string name="me_price_life">终身 ¥33.9</string>
+    <string name="me_price_year">年 ¥29.9</string>
+    <string name="me_price_month">月 ¥9.9</string>
+    <string name="me_price_note">内测期免费</string>
+    <string name="me_stat_unlimited">不限次查看</string>
+    <string name="me_stat_formats">支持格式</string>
+    <string name="me_stat_drawings">我的图纸</string>
+    <string name="me_menu_member">会员中心</string>
+    <string name="me_member_off">¥29.9/年</string>
+    <string name="me_menu_orders">我的订单</string>
+    <string name="me_menu_rights">权益说明</string>
+    <string name="me_vip_only">筹备中</string>
+    <string name="me_logged_in">已登录</string>
+    <string name="me_logout">退出登录</string>
+    <!-- 登录页 -->
+    <string name="login_title">登录</string>
+    <string name="login_subtitle">仅记录本机身份，不同步、不上传</string>
+    <string name="login_account">账号</string>
+    <string name="login_account_hint">手机号或邮箱</string>
+    <string name="login_password">密码</string>
+    <string name="login_password_hint">请输入密码</string>
+    <string name="login_button">登录</string>
+    <string name="login_error_account">请输入账号</string>
+    <string name="login_error_account_invalid">账号格式不正确</string>
+    <string name="login_error_password">请输入密码</string>
+    <string name="login_error_password_short">密码至少 4 位</string>
+    <string name="login_hint">内测期账号仅保存在本机，不会上传</string>
+    <!-- 会员中心 / 权益说明 / 我的订单 -->
+    <string name="member_plan_life">终身会员</string>
+    <string name="member_plan_hint">以下为正式版定价</string>
+    <string name="member_plan_year">年度会员</string>
+    <string name="member_plan_month">月度会员</string>
+    <string name="member_price_life">¥33.9</string>
+    <string name="member_price_year">¥29.9/年</string>
+    <string name="member_price_month">¥9.9/月</string>
+    <string name="member_benefit_view">无限查看</string>
+    <string name="member_benefit_view_desc">打开图纸不限次数、不限大小</string>
+    <string name="member_benefit_format">全格式支持</string>
+    <string name="member_benefit_format_desc">DWG、DXF、PDF、图片等全部支持</string>
+    <string name="member_benefit_export">高清导出</string>
+    <string name="member_benefit_export_desc">矢量 PDF 与 288DPI PNG，可直接打印</string>
+    <string name="member_benefit_convert">图纸转换</string>
+    <string name="member_benefit_convert_desc">DWG、DXF 转 PDF 与图片，不限次数</string>
+    <string name="member_benefit_support">图纸不出设备</string>
+    <string name="member_benefit_support_desc">全程离线处理，不上传云端</string>
+    <string name="member_footer">内测期全部功能免费，正式版 ¥29.9/年</string>
+    <string name="orders_empty_title">暂无订单</string>
+    <string name="orders_empty_hint">创始内测期无需付费，支付通道开放后订单会显示在这里</string>
+    <!-- 提示 -->
+    <string name="toast_member_pending">内测期全部功能免费，正式版 ¥29.9/年</string>
+    <string name="toast_ai_pending">AI 图纸问答正在接入，会员优先体验</string>
+    <string name="me_menu_faq">常见问题</string>
+    <string name="me_more_services">设置与帮助</string>
+    <string name="me_privacy">隐私清单</string>
+    <string name="me_settings">设置</string>
+    <string name="me_help">帮助与反馈</string>
+    <string name="me_about">关于墨线</string>
+    <!-- ===== 隐私清单 ===== -->
+    <string name="sample_drawing_default">示例图.dwg</string>
+</resources>

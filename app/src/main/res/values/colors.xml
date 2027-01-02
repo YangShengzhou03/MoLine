@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#1F2329</color>
+    <!-- 自适应图标底色：与图标图内底色一致，前景图案缩进安全区后不露边角 -->
+    <color name="ic_launcher_background">#11202D</color>
+</resources>
